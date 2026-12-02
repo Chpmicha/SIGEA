@@ -1,0 +1,6 @@
+{
+  "name": "SIGEA — 2º BPMA",
+  "description": "Sistema de Dados e Estatísticas Operacionais do 2º Batalhão de Polícia Militar Ambiental (PMSC) para consolidação mensal, comparativos e homologação de acesso.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,331 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "Perfil de Usuário do 2º BPMA",
+      "description": "Cadastro institucional de militares (P3, Comandantes e Administrador Master) com fluxo de homologação.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "rank": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "requestedUnitId": {
+          "type": "string",
+          "enum": [
+            "chapeco_matriz",
+            "chapeco_1cia",
+            "concordia",
+            "sao_miguel_do_oeste",
+            "lages",
+            "curitibanos",
+            "joacaba",
+            "canoinhas",
+            "cacador",
+            "porto_uniao"
+          ]
+        },
+        "operationalUnitId": {
+          "type": "string",
+          "enum": [
+            "none",
+            "chapeco",
+            "concordia",
+            "sao_miguel_do_oeste",
+            "lages",
+            "curitibanos",
+            "joacaba",
+            "canoinhas",
+            "cacador",
+            "porto_uniao"
+          ]
+        },
+        "commandScopeId": {
+          "type": "string",
+          "enum": [
+            "none",
+            "battalion",
+            "cia_1",
+            "cia_2",
+            "cia_3",
+            "unit_only"
+          ]
+        },
+        "requestedRole": {
+          "type": "string",
+          "enum": ["p3", "commander"]
+        },
+        "requestedSections": {
+          "type": "array",
+          "description": "Seções solicitadas para inserção de dados (P3, FAUNA, SETEC, GEA, P1)."
+        },
+        "allowedSections": {
+          "type": "array",
+          "description": "Seções homologadas pelo Administrador Master para inserção de dados."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["pending", "p3", "commander", "master_admin"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "rejectionReason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "rank",
+        "email",
+        "requestedUnitId",
+        "operationalUnitId",
+        "commandScopeId",
+        "requestedRole",
+        "role",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "Administrador Master",
+      "description": "Registro de administradores master autorizados a homologar usuários e auditar o sistema.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "MonthlyReport": {
+      "title": "Relatório Mensal de Indicadores",
+      "description": "Consolidação mensal dos 32 indicadores (P3, FAUNA, SETEC, GEA, P1) por unidade operacional.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-z_]+_[0-9]{4}_(0[1-9]|1[0-2])$"
+        },
+        "unitId": {
+          "type": "string",
+          "enum": [
+            "chapeco",
+            "concordia",
+            "sao_miguel_do_oeste",
+            "lages",
+            "curitibanos",
+            "joacaba",
+            "canoinhas",
+            "cacador",
+            "porto_uniao"
+          ]
+        },
+        "companyId": {
+          "type": "string",
+          "enum": ["cia_1", "cia_2", "cia_3"]
+        },
+        "year": {
+          "type": "integer"
+        },
+        "month": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "submitted"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "indicators": {
+          "type": "object",
+          "properties": {
+            "ind_01": { "type": "number" },
+            "ind_02": { "type": "number" },
+            "ind_03": { "type": "number" },
+            "ind_04": { "type": "number" },
+            "ind_05": { "type": "number" },
+            "ind_06": { "type": "number" },
+            "ind_07": { "type": "number" },
+            "ind_08": { "type": "number" },
+            "ind_09": { "type": "number" },
+            "ind_10": { "type": "number" },
+            "ind_11": { "type": "number" },
+            "ind_12": { "type": "number" },
+            "ind_13": { "type": "number" },
+            "ind_14": { "type": "number" },
+            "ind_15": { "type": "number" },
+            "ind_16": { "type": "number" },
+            "ind_17": { "type": "number" },
+            "ind_18": { "type": "number" },
+            "ind_19": { "type": "number" },
+            "ind_20": { "type": "number" },
+            "ind_21": { "type": "number" },
+            "ind_22": { "type": "number" },
+            "ind_23": { "type": "number" },
+            "ind_24": { "type": "number" },
+            "ind_25": { "type": "number" },
+            "ind_26": { "type": "number" },
+            "ind_27": { "type": "number" },
+            "ind_28": { "type": "number" },
+            "ind_29": { "type": "number" },
+            "ind_30": { "type": "number" },
+            "ind_31": { "type": "number" },
+            "ind_32": { "type": "number" }
+          }
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reportId",
+        "unitId",
+        "companyId",
+        "year",
+        "month",
+        "status",
+        "notes",
+        "indicators",
+        "updatedByUid",
+        "updatedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "Registro de Auditoria",
+      "description": "Histórico imutável de homologações de usuários e envios/edições de relatórios.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "user_approved",
+            "user_rejected",
+            "user_updated",
+            "report_saved",
+            "report_submitted"
+          ]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "actorUid",
+        "actorName",
+        "action",
+        "targetId",
+        "summary",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfis de usuários e estado de homologação pelo Administrador Master."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Coleção de controle dos Administradores Master."
+    },
+    "/monthlyReports/{reportId}": {
+      "schema": { "$ref": "#/entities/MonthlyReport" },
+      "description": "Consolidações mensais dos 32 indicadores por unidade operacional."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Trilha de auditoria de aprovações e alterações operacionais."
+    }
+  }
+}

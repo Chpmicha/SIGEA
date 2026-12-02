@@ -1,0 +1,830 @@
+import {
+  BarChart3,
+  Download,
+  FileSpreadsheet,
+  Printer,
+  Search,
+  TrendingUp,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  COMPANIES,
+  INDICATORS,
+  MONTHS_PT,
+  SECTIONS,
+  formatIndicatorValue,
+  getAllowedOperationalUnits,
+} from '../constants/bpma';
+import {
+  computeAggregatedIndicators,
+  exportAnalyticsToCsv,
+  exportAnalyticsToExcel,
+} from '../lib/exportUtils';
+import type {
+  CompanyId,
+  IndicatorKey,
+  IndicatorSection,
+  MonthlyReport,
+  OperationalUnitId,
+  UserProfile,
+} from '../types/bpma';
+import { BpmACrest } from './BpmaCrest';
+
+interface AnalyticsDashboardViewProps {
+  profile: UserProfile;
+  reports: MonthlyReport[];
+}
+
+export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardViewProps) {
+  const now = new Date();
+  const allowedUnits = useMemo(
+    () => getAllowedOperationalUnits(profile.role, profile.commandScopeId, profile.operationalUnitId),
+    [profile],
+  );
+
+  const canChooseMultiple = allowedUnits.length > 1;
+  const hasMultipleCompanies =
+    profile.role === 'master_admin' || profile.commandScopeId === 'battalion';
+
+  const [viewMode, setViewMode] = useState<'composite' | 'individual'>(
+    canChooseMultiple ? 'composite' : 'individual',
+  );
+  const [companyFilter, setCompanyFilter] = useState<'ALL' | CompanyId>('ALL');
+  const [individualUnitId, setIndividualUnitId] = useState<OperationalUnitId>(
+    allowedUnits[0]?.id ?? 'chapeco',
+  );
+  const [year, setYear] = useState<number>(now.getFullYear());
+  const [periodMode, setPeriodMode] = useState<'annual' | 'month' | 'range'>('annual');
+  const [singleMonth, setSingleMonth] = useState<number>(now.getMonth() + 1);
+  const [startMonth, setStartMonth] = useState<number>(1);
+  const [endMonth, setEndMonth] = useState<number>(now.getMonth() + 1);
+  const [includeDrafts, setIncludeDrafts] = useState<boolean>(false);
+  const [sectionFilter, setSectionFilter] = useState<'ALL' | IndicatorSection>('ALL');
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [trendIndicatorKey, setTrendIndicatorKey] = useState<IndicatorKey>('ind_01');
+  const [compareIndicatorKey, setCompareIndicatorKey] = useState<IndicatorKey>('ind_01');
+  const [compareGrouping, setCompareGrouping] = useState<'unit' | 'company'>('unit');
+  const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
+
+  // Active units based on viewMode + companyFilter + individualUnitId
+  const activeUnits = useMemo(() => {
+    if (viewMode === 'individual') {
+      const found = allowedUnits.find((u) => u.id === individualUnitId) ?? allowedUnits[0];
+      return found ? [found] : [];
+    }
+    if (hasMultipleCompanies && companyFilter !== 'ALL') {
+      return allowedUnits.filter((u) => u.companyId === companyFilter);
+    }
+    return allowedUnits;
+  }, [viewMode, allowedUnits, individualUnitId, hasMultipleCompanies, companyFilter]);
+
+  const activeUnitIds = useMemo(() => new Set(activeUnits.map((u) => u.id)), [activeUnits]);
+
+  // Filter reports by status, active units, and period
+  const statusFilteredReports = useMemo(
+    () =>
+      reports.filter(
+        (r) =>
+          activeUnitIds.has(r.unitId) &&
+          (includeDrafts || r.status === 'submitted'),
+      ),
+    [reports, activeUnitIds, includeDrafts],
+  );
+
+  const periodFilteredReports = useMemo(() => {
+    return statusFilteredReports.filter((r) => {
+      if (r.year !== year) return false;
+      if (periodMode === 'annual') return true;
+      if (periodMode === 'month') return r.month === singleMonth;
+      const minM = Math.min(startMonth, endMonth);
+      const maxM = Math.max(startMonth, endMonth);
+      return r.month >= minM && r.month <= maxM;
+    });
+  }, [statusFilteredReports, year, periodMode, singleMonth, startMonth, endMonth]);
+
+  const aggregatedRows = useMemo(
+    () => computeAggregatedIndicators(periodFilteredReports, activeUnits),
+    [periodFilteredReports, activeUnits],
+  );
+
+  const filteredTableRows = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return aggregatedRows.filter((row) => {
+      if (sectionFilter !== 'ALL' && row.section !== sectionFilter) return false;
+      if (!q) return true;
+      return (
+        row.label.toLowerCase().includes(q) ||
+        row.code.includes(q) ||
+        row.section.toLowerCase().includes(q)
+      );
+    });
+  }, [aggregatedRows, sectionFilter, searchTerm]);
+
+  const getRowTotal = (key: IndicatorKey): number =>
+    aggregatedRows.find((r) => r.key === key)?.total ?? 0;
+
+  const scopeLabel = useMemo(() => {
+    if (viewMode === 'individual' && activeUnits[0]) {
+      return `Individual: ${activeUnits[0].name} (${activeUnits[0].companyLabel})`;
+    }
+    if (hasMultipleCompanies && companyFilter !== 'ALL') {
+      return COMPANIES.find((c) => c.id === companyFilter)?.name ?? companyFilter;
+    }
+    if (profile.commandScopeId === 'cia_1') return '1ª Companhia (Chapecó, Concórdia, S. M. Oeste)';
+    if (profile.commandScopeId === 'cia_2') return '2ª Companhia (Lages, Curitibanos, Joaçaba)';
+    if (profile.commandScopeId === 'cia_3') return '3ª Companhia (Canoinhas, Caçador, Porto União)';
+    if (activeUnits.length === 9) return '2º BPMA Completo (Todas as 9 unidades)';
+    return activeUnits.map((u) => u.name).join(', ');
+  }, [viewMode, activeUnits, hasMultipleCompanies, companyFilter, profile.commandScopeId]);
+
+  const periodLabel = useMemo(() => {
+    if (periodMode === 'annual') return `Acumulado Anual ${year}`;
+    if (periodMode === 'month') {
+      return `${MONTHS_PT[singleMonth - 1]?.label}/${year}`;
+    }
+    const minM = Math.min(startMonth, endMonth);
+    const maxM = Math.max(startMonth, endMonth);
+    return `${MONTHS_PT[minM - 1]?.short} a ${MONTHS_PT[maxM - 1]?.short}/${year}`;
+  }, [periodMode, year, singleMonth, startMonth, endMonth]);
+
+  // Annual Evolution Series (Current Year vs Previous Year)
+  const trendIndicatorDef = INDICATORS.find((i) => i.key === trendIndicatorKey) ?? INDICATORS[0];
+  const trendSeries = useMemo(() => {
+    return MONTHS_PT.map((m) => {
+      const currReports = statusFilteredReports.filter((r) => r.year === year && r.month === m.value);
+      const prevReports = statusFilteredReports.filter((r) => r.year === year - 1 && r.month === m.value);
+
+      const currVal = currReports.reduce((acc, r) => acc + Number(r.indicators[trendIndicatorKey] ?? 0), 0);
+      const prevVal = prevReports.reduce((acc, r) => acc + Number(r.indicators[trendIndicatorKey] ?? 0), 0);
+
+      return {
+        month: m.value,
+        short: m.short,
+        label: m.label,
+        current: trendIndicatorDef.isDecimal ? Math.round(currVal * 100) / 100 : Math.round(currVal),
+        previous: trendIndicatorDef.isDecimal ? Math.round(prevVal * 100) / 100 : Math.round(prevVal),
+      };
+    });
+  }, [statusFilteredReports, year, trendIndicatorKey, trendIndicatorDef.isDecimal]);
+
+  const maxTrendVal = useMemo(() => {
+    const vals = trendSeries.flatMap((d) => [d.current, d.previous]);
+    return Math.max(1, ...vals);
+  }, [trendSeries]);
+
+  // Unit / Company Comparison Data
+  const compareIndicatorDef = INDICATORS.find((i) => i.key === compareIndicatorKey) ?? INDICATORS[0];
+  const comparisonBars = useMemo(() => {
+    const compareRow = aggregatedRows.find((r) => r.key === compareIndicatorKey);
+    if (!compareRow) return [];
+
+    if (hasMultipleCompanies && compareGrouping === 'company' && viewMode === 'composite') {
+      return COMPANIES.filter((c) => companyFilter === 'ALL' || c.id === companyFilter)
+        .map((c) => {
+          const val = activeUnits
+            .filter((u) => u.companyId === c.id)
+            .reduce((acc, u) => acc + (compareRow.byUnit[u.id] ?? 0), 0);
+          return {
+            id: c.id,
+            label: c.shortName,
+            sublabel: c.headquarters,
+            value: compareIndicatorDef.isDecimal ? Math.round(val * 100) / 100 : Math.round(val),
+          };
+        })
+        .sort((a, b) => b.value - a.value);
+    }
+
+    return activeUnits
+      .map((u) => ({
+        id: u.id,
+        label: u.shortName,
+        sublabel: u.companyLabel,
+        value: compareRow.byUnit[u.id] ?? 0,
+      }))
+      .sort((a, b) => b.value - a.value);
+  }, [
+    aggregatedRows,
+    compareIndicatorKey,
+    hasMultipleCompanies,
+    compareGrouping,
+    viewMode,
+    companyFilter,
+    activeUnits,
+    compareIndicatorDef.isDecimal,
+  ]);
+
+  const maxCompareVal = Math.max(1, ...comparisonBars.map((b) => b.value));
+  const years = [2024, 2025, 2026, 2027];
+
+  // SVG line chart coordinates
+  const chartW = 640;
+  const chartH = 220;
+  const padX = 38;
+  const padY = 20;
+  const plotW = chartW - padX * 2;
+  const plotH = chartH - padY * 2;
+
+  const getPointX = (idx: number) => padX + (idx / 11) * plotW;
+  const getPointY = (val: number) => padY + plotH - (val / maxTrendVal) * plotH;
+
+  const currentLinePath = trendSeries
+    .map((d, i) => `${i === 0 ? 'M' : 'L'} ${getPointX(i)} ${getPointY(d.current)}`)
+    .join(' ');
+  const previousLinePath = trendSeries
+    .map((d, i) => `${i === 0 ? 'M' : 'L'} ${getPointX(i)} ${getPointY(d.previous)}`)
+    .join(' ');
+  const areaPath = `${currentLinePath} L ${getPointX(11)} ${padY + plotH} L ${getPointX(0)} ${padY + plotH} Z`;
+
+  return (
+    <div className="space-y-6">
+      {/* Print-Only Institutional Report Header */}
+      <div className="hidden print-only border-b-2 border-slate-900 pb-4 mb-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <BpmACrest className="w-12 h-12" />
+            <div>
+              <div className="text-xs uppercase tracking-wider text-slate-600 font-semibold">
+                Polícia Militar de Santa Catarina · Comando de Policiamento Ambiental
+              </div>
+              <h1 className="text-xl font-bold text-slate-900">
+                2º Batalhão de Polícia Militar Ambiental — Relatório Estatístico
+              </h1>
+            </div>
+          </div>
+          <div className="text-right text-xs text-slate-600 font-mono">
+            <div>Emitido em: {new Date().toLocaleString('pt-BR')}</div>
+            <div>Responsável: {profile.rank} {profile.fullName}</div>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-800">
+          <span><strong>Escopo:</strong> {scopeLabel}</span>
+          <span><strong>Período:</strong> {periodLabel}</span>
+          <span><strong>Base:</strong> {includeDrafts ? 'Consolidados + Rascunhos' : 'Somente Consolidados'}</span>
+        </div>
+      </div>
+
+      {/* Screen Header & Export Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-4 no-print">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">Dashboard Estatístico — 2º BPMA</h2>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-0.5">
+            <span>{scopeLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span>{periodLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">{periodFilteredReports.length} competência(s) lançada(s)</span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              exportAnalyticsToExcel({
+                rows: aggregatedRows,
+                reports: periodFilteredReports,
+                units: activeUnits,
+                scopeLabel,
+                periodLabel,
+                year,
+              })
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+            Exportar Excel (.xlsx)
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              exportAnalyticsToCsv({
+                rows: aggregatedRows,
+                units: activeUnits,
+                year,
+              })
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-600" />
+            CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-800 rounded-md hover:bg-emerald-900 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            Imprimir / PDF
+          </button>
+        </div>
+      </div>
+
+      {/* Filter Control Strip */}
+      <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4 no-print">
+        <div className="flex flex-wrap items-end gap-4">
+          {canChooseMultiple && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Modo de Visualização</label>
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('composite')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                    viewMode === 'composite'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Composta (Consolidado)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('individual')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                    viewMode === 'individual'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Individualizada
+                </button>
+              </div>
+            </div>
+          )}
+
+          {viewMode === 'composite' && hasMultipleCompanies && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Companhia / Escopo</label>
+              <select
+                value={companyFilter}
+                onChange={(e) => setCompanyFilter(e.target.value as 'ALL' | CompanyId)}
+                className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              >
+                <option value="ALL">Todo o 2º BPMA (9 unidades)</option>
+                {COMPANIES.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {viewMode === 'individual' && canChooseMultiple && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Unidade</label>
+              <select
+                value={individualUnitId}
+                onChange={(e) => setIndividualUnitId(e.target.value as OperationalUnitId)}
+                className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              >
+                {allowedUnits.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} ({u.companyLabel})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Ano</label>
+            <select
+              value={year}
+              onChange={(e) => setYear(Number(e.target.value))}
+              className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700 font-mono"
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Recorte Temporal</label>
+            <select
+              value={periodMode}
+              onChange={(e) => setPeriodMode(e.target.value as 'annual' | 'month' | 'range')}
+              className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
+            >
+              <option value="annual">Acumulado do Ano</option>
+              <option value="month">Mês Específico</option>
+              <option value="range">Intervalo de Meses</option>
+            </select>
+          </div>
+
+          {periodMode === 'month' && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Mês</label>
+              <select
+                value={singleMonth}
+                onChange={(e) => setSingleMonth(Number(e.target.value))}
+                className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              >
+                {MONTHS_PT.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {periodMode === 'range' && (
+            <>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">De</label>
+                <select
+                  value={startMonth}
+                  onChange={(e) => setStartMonth(Number(e.target.value))}
+                  className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                >
+                  {MONTHS_PT.map((m) => (
+                    <option key={m.value} value={m.value}>{m.short}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Até</label>
+                <select
+                  value={endMonth}
+                  onChange={(e) => setEndMonth(Number(e.target.value))}
+                  className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                >
+                  {MONTHS_PT.map((m) => (
+                    <option key={m.value} value={m.value}>{m.short}</option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
+
+          <label className="inline-flex items-center gap-2 text-xs text-slate-700 pb-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={includeDrafts}
+              onChange={(e) => setIncludeDrafts(e.target.checked)}
+              className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-700"
+            />
+            Incluir rascunhos não enviados
+          </label>
+        </div>
+      </div>
+
+      {/* 6 Primary KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="text-xs text-slate-500">01 · Ocorrências Atendidas</div>
+          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
+            {formatIndicatorValue(getRowTotal('ind_01'), 'ind_01')}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-500">
+            Pendentes (02): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_02'), 'ind_02')}</span>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="text-xs text-slate-500">03 · Ações Preventivas</div>
+          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
+            {formatIndicatorValue(getRowTotal('ind_03'), 'ind_03')}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-500">
+            TCs (06): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_06'), 'ind_06')}</span>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="text-xs text-slate-500">14 · AIAs Lavrados</div>
+          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
+            {formatIndicatorValue(getRowTotal('ind_14'), 'ind_14')}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-500">
+            Audiências (18): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_18'), 'ind_18')}</span>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="text-xs text-slate-500">07+08 · Fauna Atendida</div>
+          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
+            {(getRowTotal('ind_07') + getRowTotal('ind_08')).toLocaleString('pt-BR')}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-500">
+            Solturas (09): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_09'), 'ind_09')}</span>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="text-xs text-slate-500">22 · Área Degradada (ha)</div>
+          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
+            {formatIndicatorValue(getRowTotal('ind_22'), 'ind_22')}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-500">
+            Recuperada (23): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_23'), 'ind_23')} ha</span>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="text-xs text-slate-500">32 · Efetivo Total (P1)</div>
+          <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-emerald-800">
+            {formatIndicatorValue(getRowTotal('ind_32'), 'ind_32')}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-500">
+            Última competência do período
+          </div>
+        </div>
+      </div>
+
+      {/* Charts Row: Annual Evolution + Unit Comparison */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-break-inside-avoid">
+        {/* Annual Evolution Line Chart */}
+        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                <TrendingUp className="w-4 h-4 text-emerald-700" />
+                Evolução Histórica Anual ({year} vs {year - 1})
+              </h3>
+              <p className="text-xs text-slate-500">Comparativo mensal dentro do escopo selecionado</p>
+            </div>
+            <select
+              value={trendIndicatorKey}
+              onChange={(e) => setTrendIndicatorKey(e.target.value as IndicatorKey)}
+              className="max-w-[260px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
+            >
+              {INDICATORS.map((ind) => (
+                <option key={ind.key} value={ind.key}>
+                  {ind.code} · {ind.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="relative">
+            <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-56 overflow-visible">
+              {/* Grid lines */}
+              {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+                const y = padY + plotH - ratio * plotH;
+                const val = ratio * maxTrendVal;
+                return (
+                  <g key={ratio}>
+                    <line
+                      x1={padX}
+                      y1={y}
+                      x2={chartW - padX}
+                      y2={y}
+                      stroke="#E2E8F0"
+                      strokeDasharray={ratio === 0 ? undefined : '3 3'}
+                    />
+                    <text
+                      x={padX - 6}
+                      y={y + 3}
+                      textAnchor="end"
+                      className="fill-slate-400 text-[10px] font-mono"
+                    >
+                      {trendIndicatorDef.isDecimal ? val.toFixed(1) : Math.round(val)}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Area & Lines */}
+              <path d={areaPath} fill="#15803D" fillOpacity="0.08" />
+              <path
+                d={previousLinePath}
+                fill="none"
+                stroke="#94A3B8"
+                strokeWidth="1.75"
+                strokeDasharray="4 4"
+              />
+              <path d={currentLinePath} fill="none" stroke="#15803D" strokeWidth="2.25" />
+
+              {/* Points & Month Labels */}
+              {trendSeries.map((d, i) => {
+                const cx = getPointX(i);
+                const cy = getPointY(d.current);
+                return (
+                  <g
+                    key={d.month}
+                    onMouseEnter={() => setHoveredMonthIdx(i)}
+                    onMouseLeave={() => setHoveredMonthIdx(null)}
+                    className="cursor-pointer"
+                  >
+                    <circle cx={cx} cy={getPointY(d.previous)} r={2.5} fill="#94A3B8" />
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={hoveredMonthIdx === i ? 5 : 3.5}
+                      fill="#15803D"
+                      stroke="#FFFFFF"
+                      strokeWidth="1.5"
+                    />
+                    <text
+                      x={cx}
+                      y={chartH - 2}
+                      textAnchor="middle"
+                      className="fill-slate-500 text-[10px] font-mono"
+                    >
+                      {d.short}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 border-t border-slate-100 pt-2.5">
+              <div className="flex items-center gap-4">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-0.5 bg-emerald-700 inline-block" />
+                  {year}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 h-0.5 border-t-2 border-dashed border-slate-400 inline-block" />
+                  {year - 1}
+                </span>
+              </div>
+
+              {hoveredMonthIdx !== null ? (
+                <div className="font-mono tabular-nums text-slate-900">
+                  {trendSeries[hoveredMonthIdx].label}:{' '}
+                  <strong>{formatIndicatorValue(trendSeries[hoveredMonthIdx].current, trendIndicatorKey)}</strong> ({year}) ·{' '}
+                  {formatIndicatorValue(trendSeries[hoveredMonthIdx].previous, trendIndicatorKey)} ({year - 1})
+                </div>
+              ) : (
+                <div className="text-slate-400">Passe o cursor nos pontos para detalhar o mês</div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Unit / Company Comparison Bar Chart */}
+        <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                <BarChart3 className="w-4 h-4 text-emerald-700" />
+                Comparativo entre {compareGrouping === 'company' && hasMultipleCompanies ? 'Companhias' : 'Unidades'}
+              </h3>
+              <p className="text-xs text-slate-500">{periodLabel}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {hasMultipleCompanies && viewMode === 'composite' && (
+                <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setCompareGrouping('unit')}
+                    className={`px-2 py-1 rounded cursor-pointer ${
+                      compareGrouping === 'unit' ? 'bg-white text-slate-900 font-medium shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    Unidades
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCompareGrouping('company')}
+                    className={`px-2 py-1 rounded cursor-pointer ${
+                      compareGrouping === 'company' ? 'bg-white text-slate-900 font-medium shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    Companhias
+                  </button>
+                </div>
+              )}
+
+              <select
+                value={compareIndicatorKey}
+                onChange={(e) => setCompareIndicatorKey(e.target.value as IndicatorKey)}
+                className="max-w-[230px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              >
+                {INDICATORS.map((ind) => (
+                  <option key={ind.key} value={ind.key}>
+                    {ind.code} · {ind.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {comparisonBars.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-500">
+                Sem unidades selecionadas para comparação.
+              </div>
+            ) : (
+              comparisonBars.map((item) => {
+                const widthPct = maxCompareVal > 0 ? Math.max(2, (item.value / maxCompareVal) * 100) : 0;
+                return (
+                  <div key={item.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-800">
+                        {item.label}{' '}
+                        <span className="text-slate-400 font-normal">· {item.sublabel}</span>
+                      </span>
+                      <span className="font-mono tabular-nums font-semibold text-slate-900">
+                        {formatIndicatorValue(item.value, compareIndicatorKey)}{' '}
+                        {compareIndicatorDef.unitLabel === 'ha' ? 'ha' : ''}
+                      </span>
+                    </div>
+                    <div className="w-full h-2.5 bg-slate-100 rounded-sm overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-700 rounded-sm transition-all duration-200"
+                        style={{ width: `${item.value === 0 ? 0 : widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Full 32-Indicator Analytical Table */}
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setSectionFilter('ALL')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                sectionFilter === 'ALL'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Todas (32)
+            </button>
+            {SECTIONS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSectionFilter(s.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  sectionFilter === s.id
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {s.id}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Buscar indicador na tabela..."
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
+            />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                <th className="py-2.5 px-3 w-12">Aba</th>
+                <th className="py-2.5 px-3 w-20">Seção</th>
+                <th className="py-2.5 px-3 min-w-[260px]">Indicador</th>
+                <th className="py-2.5 px-3 text-right bg-emerald-50/70 text-emerald-950 whitespace-nowrap">
+                  Total Consolidado
+                </th>
+                {activeUnits.length > 1 &&
+                  activeUnits.map((u) => (
+                    <th key={u.id} className="py-2.5 px-3 text-right whitespace-nowrap">
+                      {u.shortName}
+                    </th>
+                  ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {filteredTableRows.map((row) => (
+                <tr key={row.key} className="hover:bg-slate-50/80">
+                  <td className="py-2 px-3 font-mono tabular-nums text-slate-500">{row.code}</td>
+                  <td className="py-2 px-3 font-semibold text-slate-700">{row.section}</td>
+                  <td className="py-2 px-3 text-slate-900 font-medium">
+                    {row.label}
+                    {row.unitLabel === 'ha' && (
+                      <span className="text-slate-400 font-normal ml-1">(ha)</span>
+                    )}
+                  </td>
+                  <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-slate-900 bg-emerald-50/40">
+                    {formatIndicatorValue(row.total, row.key)}
+                  </td>
+                  {activeUnits.length > 1 &&
+                    activeUnits.map((u) => (
+                      <td
+                        key={u.id}
+                        className="py-2 px-3 text-right font-mono tabular-nums text-slate-700"
+                      >
+                        {formatIndicatorValue(row.byUnit[u.id] ?? 0, row.key)}
+                      </td>
+                    ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

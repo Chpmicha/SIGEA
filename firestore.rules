@@ -1,0 +1,428 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Primitive Helpers
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidReportId(id) {
+      return id is string && id.size() >= 8 && id.size() <= 64 && id.matches('^[a-z0-9_]+$');
+    }
+
+    function expectedReportId(unitId, year, month) {
+      return unitId + '_' + string(year) + '_' + (month < 10 ? '0' + string(month) : string(month));
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == '928954@pm.sc.gov.br' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasUserDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isApprovedUser() {
+      return isSignedIn() && hasUserDoc() && currentUserDoc().status == 'approved';
+    }
+
+    // -------------------------------------------------------------------------
+    // Domain Enumerations & Mapping Validation
+    // -------------------------------------------------------------------------
+    function isValidRequestedUnitId(val) {
+      return val in [
+        'chapeco_matriz',
+        'chapeco_1cia',
+        'concordia',
+        'sao_miguel_do_oeste',
+        'lages',
+        'curitibanos',
+        'joacaba',
+        'canoinhas',
+        'cacador',
+        'porto_uniao'
+      ];
+    }
+
+    function isValidOperationalUnitId(val) {
+      return val in [
+        'chapeco',
+        'concordia',
+        'sao_miguel_do_oeste',
+        'lages',
+        'curitibanos',
+        'joacaba',
+        'canoinhas',
+        'cacador',
+        'porto_uniao'
+      ];
+    }
+
+    function isValidUnitOrNone(val) {
+      return val == 'none' || isValidOperationalUnitId(val);
+    }
+
+    function isValidCompanyId(val) {
+      return val in ['cia_1', 'cia_2', 'cia_3'];
+    }
+
+    function unitMatchesCompany(unitId, companyId) {
+      return (companyId == 'cia_1' && unitId in ['chapeco', 'concordia', 'sao_miguel_do_oeste']) ||
+             (companyId == 'cia_2' && unitId in ['lages', 'curitibanos', 'joacaba']) ||
+             (companyId == 'cia_3' && unitId in ['canoinhas', 'cacador', 'porto_uniao']);
+    }
+
+    function isValidCommandScope(val) {
+      return val in ['none', 'battalion', 'cia_1', 'cia_2', 'cia_3', 'unit_only'];
+    }
+
+    function isValidSectionList(arr) {
+      return arr is list &&
+        arr.size() <= 5 &&
+        arr.hasOnly(['P3', 'FAUNA', 'SETEC', 'GEA', 'P1']) &&
+        (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isNonNegNumber(v) {
+      return v is number && v >= 0;
+    }
+
+    function isValidP3Indicators(m) {
+      return isNonNegNumber(m.ind_01) && isNonNegNumber(m.ind_02) &&
+             isNonNegNumber(m.ind_03) && isNonNegNumber(m.ind_04) &&
+             isNonNegNumber(m.ind_05) && isNonNegNumber(m.ind_06);
+    }
+
+    function isValidFaunaIndicators(m) {
+      return isNonNegNumber(m.ind_07) && isNonNegNumber(m.ind_08) &&
+             isNonNegNumber(m.ind_09) && isNonNegNumber(m.ind_10) &&
+             isNonNegNumber(m.ind_11);
+    }
+
+    function isValidSetecPartA(m) {
+      return isNonNegNumber(m.ind_12) && isNonNegNumber(m.ind_13) &&
+             isNonNegNumber(m.ind_14) && isNonNegNumber(m.ind_15) &&
+             isNonNegNumber(m.ind_16) && isNonNegNumber(m.ind_17) &&
+             isNonNegNumber(m.ind_18) && isNonNegNumber(m.ind_19);
+    }
+
+    function isValidSetecPartB(m) {
+      return isNonNegNumber(m.ind_20) && isNonNegNumber(m.ind_21) &&
+             isNonNegNumber(m.ind_22) && isNonNegNumber(m.ind_23) &&
+             isNonNegNumber(m.ind_24) && isNonNegNumber(m.ind_25) &&
+             isNonNegNumber(m.ind_26);
+    }
+
+    function isValidGeaAndP1Indicators(m) {
+      return isNonNegNumber(m.ind_27) && isNonNegNumber(m.ind_28) &&
+             isNonNegNumber(m.ind_29) && isNonNegNumber(m.ind_30) &&
+             isNonNegNumber(m.ind_31) && isNonNegNumber(m.ind_32);
+    }
+
+    function isValidIndicatorsMap(m) {
+      return m is map &&
+        m.size() == 32 &&
+        m.keys().hasOnly([
+          'ind_01', 'ind_02', 'ind_03', 'ind_04', 'ind_05', 'ind_06',
+          'ind_07', 'ind_08', 'ind_09', 'ind_10', 'ind_11', 'ind_12',
+          'ind_13', 'ind_14', 'ind_15', 'ind_16', 'ind_17', 'ind_18',
+          'ind_19', 'ind_20', 'ind_21', 'ind_22', 'ind_23', 'ind_24',
+          'ind_25', 'ind_26', 'ind_27', 'ind_28', 'ind_29', 'ind_30',
+          'ind_31', 'ind_32'
+        ]) &&
+        isValidP3Indicators(m) &&
+        isValidFaunaIndicators(m) &&
+        isValidSetecPartA(m) &&
+        isValidSetecPartB(m) &&
+        isValidGeaAndP1Indicators(m);
+    }
+
+    // -------------------------------------------------------------------------
+    // Section-Level Write Guards (enforces P3 / FAUNA / SETEC / GEA / P1 isolation)
+    // -------------------------------------------------------------------------
+    function userAllowedSections(u) {
+      return !u.keys().hasAny(['allowedSections'])
+        ? ['P3', 'FAUNA', 'SETEC', 'GEA', 'P1']
+        : u.allowedSections;
+    }
+
+    function p3Zero(m) {
+      return m.ind_01 == 0 && m.ind_02 == 0 && m.ind_03 == 0 &&
+             m.ind_04 == 0 && m.ind_05 == 0 && m.ind_06 == 0;
+    }
+
+    function faunaZero(m) {
+      return m.ind_07 == 0 && m.ind_08 == 0 && m.ind_09 == 0 &&
+             m.ind_10 == 0 && m.ind_11 == 0;
+    }
+
+    function setecZero(m) {
+      return m.ind_12 == 0 && m.ind_13 == 0 && m.ind_14 == 0 &&
+             m.ind_15 == 0 && m.ind_16 == 0 && m.ind_17 == 0 &&
+             m.ind_18 == 0 && m.ind_19 == 0 && m.ind_20 == 0 &&
+             m.ind_21 == 0 && m.ind_22 == 0 && m.ind_23 == 0 &&
+             m.ind_24 == 0 && m.ind_25 == 0 && m.ind_26 == 0;
+    }
+
+    function geaZero(m) {
+      return m.ind_27 == 0 && m.ind_28 == 0 && m.ind_29 == 0 &&
+             m.ind_30 == 0 && m.ind_31 == 0;
+    }
+
+    function p1Zero(m) {
+      return m.ind_32 == 0;
+    }
+
+    function canCreateWithAllowed(secs, m) {
+      return ('P3' in secs || p3Zero(m)) &&
+             ('FAUNA' in secs || faunaZero(m)) &&
+             ('SETEC' in secs || setecZero(m)) &&
+             ('GEA' in secs || geaZero(m)) &&
+             ('P1' in secs || p1Zero(m));
+    }
+
+    function canUpdateWithChanged(secs, changed) {
+      return ('P3' in secs || !changed.hasAny(['ind_01', 'ind_02', 'ind_03', 'ind_04', 'ind_05', 'ind_06'])) &&
+             ('FAUNA' in secs || !changed.hasAny(['ind_07', 'ind_08', 'ind_09', 'ind_10', 'ind_11'])) &&
+             ('SETEC' in secs || !changed.hasAny([
+               'ind_12', 'ind_13', 'ind_14', 'ind_15', 'ind_16',
+               'ind_17', 'ind_18', 'ind_19', 'ind_20', 'ind_21',
+               'ind_22', 'ind_23', 'ind_24', 'ind_25', 'ind_26'
+             ])) &&
+             ('GEA' in secs || !changed.hasAny(['ind_27', 'ind_28', 'ind_29', 'ind_30', 'ind_31'])) &&
+             ('P1' in secs || !changed.hasAny(['ind_32']));
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validators
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'rank', 'email', 'requestedUnitId',
+          'operationalUnitId', 'commandScopeId', 'requestedRole',
+          'role', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'rank', 'email', 'requestedUnitId',
+          'operationalUnitId', 'commandScopeId', 'requestedRole',
+          'requestedSections', 'allowedSections',
+          'role', 'status', 'rejectionReason', 'reviewedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        data.fullName is string && data.fullName.size() >= 3 && data.fullName.size() <= 120 &&
+        data.rank is string && data.rank.size() >= 2 && data.rank.size() <= 60 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        isValidRequestedUnitId(data.requestedUnitId) &&
+        isValidUnitOrNone(data.operationalUnitId) &&
+        isValidCommandScope(data.commandScopeId) &&
+        data.requestedRole in ['p3', 'commander'] &&
+        (!data.keys().hasAny(['requestedSections']) || isValidSectionList(data.requestedSections)) &&
+        (!data.keys().hasAny(['allowedSections']) || isValidSectionList(data.allowedSections)) &&
+        data.role in ['pending', 'p3', 'commander', 'master_admin'] &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!data.keys().hasAny(['rejectionReason']) || (data.rejectionReason is string && data.rejectionReason.size() <= 300)) &&
+        (!data.keys().hasAny(['reviewedBy']) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMonthlyReport(data, reportId) {
+      return data.keys().hasAll([
+          'reportId', 'unitId', 'companyId', 'year', 'month',
+          'status', 'notes', 'indicators', 'updatedByUid',
+          'updatedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reportId', 'unitId', 'companyId', 'year', 'month',
+          'status', 'notes', 'indicators', 'updatedByUid',
+          'updatedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.reportId == reportId &&
+        isValidOperationalUnitId(data.unitId) &&
+        isValidCompanyId(data.companyId) &&
+        unitMatchesCompany(data.unitId, data.companyId) &&
+        data.year is int && data.year >= 2020 && data.year <= 2100 &&
+        data.month is int && data.month >= 1 && data.month <= 12 &&
+        reportId == expectedReportId(data.unitId, data.year, data.month) &&
+        data.status in ['draft', 'submitted'] &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        isValidIndicatorsMap(data.indicators) &&
+        data.updatedByUid is string && data.updatedByUid == request.auth.uid && data.updatedByUid.size() <= 128 &&
+        data.updatedByName is string && data.updatedByName.size() >= 2 && data.updatedByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorName', 'action', 'targetId', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'actorName', 'action', 'targetId', 'summary', 'createdAt']) &&
+        data.actorUid is string && data.actorUid == request.auth.uid && data.actorUid.size() <= 128 &&
+        data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 120 &&
+        data.action in ['user_approved', 'user_rejected', 'user_updated', 'report_saved', 'report_submitted'] &&
+        isValidId(data.targetId) &&
+        data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 300 &&
+        data.createdAt == request.time;
+    }
+
+    function canUserReadReport(u, reportData) {
+      return u.status == 'approved' && (
+        (u.role == 'master_admin') ||
+        (u.role == 'commander' && u.commandScopeId == 'battalion') ||
+        (u.role == 'commander' && u.commandScopeId == 'cia_1' && reportData.companyId == 'cia_1') ||
+        (u.role == 'commander' && u.commandScopeId == 'cia_2' && reportData.companyId == 'cia_2') ||
+        (u.role == 'commander' && u.commandScopeId == 'cia_3' && reportData.companyId == 'cia_3') ||
+        (u.role == 'commander' && u.commandScopeId == 'unit_only' && reportData.unitId == u.operationalUnitId) ||
+        (u.role == 'p3' && reportData.unitId == u.operationalUnitId)
+      );
+    }
+
+    function canReadReport(reportData) {
+      return isAdmin() || (hasUserDoc() && canUserReadReport(currentUserDoc(), reportData));
+    }
+
+    function canUserCreateReport(u, unitId, indicators) {
+      return u.status == 'approved' && (
+        u.role == 'master_admin' ||
+        (u.role == 'p3' && u.operationalUnitId == unitId && canCreateWithAllowed(userAllowedSections(u), indicators))
+      );
+    }
+
+    function canCreateUnitReport(unitId, indicators) {
+      return isAdmin() || (hasUserDoc() && canUserCreateReport(currentUserDoc(), unitId, indicators));
+    }
+
+    function canUserUpdateReport(u, unitId, nextIndicators, prevIndicators) {
+      return u.status == 'approved' && (
+        u.role == 'master_admin' ||
+        (u.role == 'p3' && u.operationalUnitId == unitId && canUpdateWithChanged(userAllowedSections(u), nextIndicators.diff(prevIndicators).affectedKeys()))
+      );
+    }
+
+    function canUpdateUnitReport(unitId, nextIndicators, prevIndicators) {
+      return isAdmin() || (hasUserDoc() && canUserUpdateReport(currentUserDoc(), unitId, nextIndicators, prevIndicators));
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminRecord(incoming(), uid) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() && isValidId(uid) && isValidUserProfile(incoming(), uid) && (
+        (
+          request.auth.uid == uid &&
+          incoming().role == 'pending' &&
+          incoming().status == 'pending' &&
+          incoming().operationalUnitId == 'none' &&
+          incoming().commandScopeId == 'none' &&
+          (!incoming().keys().hasAny(['allowedSections']) || incoming().allowedSections.size() == 0) &&
+          !incoming().keys().hasAny(['rejectionReason', 'reviewedBy']) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time
+        ) ||
+        (
+          isAdmin() &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time
+        )
+      );
+
+      allow update: if isSignedIn() && isValidId(uid) && isValidUserProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            request.auth.uid == uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'rank', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    match /monthlyReports/{reportId} {
+      allow get: if isSignedIn() && isValidReportId(reportId) && canReadReport(existing());
+      allow list: if isSignedIn() && canReadReport(resource.data);
+
+      allow create: if isSignedIn() &&
+        isValidReportId(reportId) &&
+        isValidMonthlyReport(incoming(), reportId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        canCreateUnitReport(incoming().unitId, incoming().indicators);
+
+      allow update: if isSignedIn() &&
+        isValidReportId(reportId) &&
+        isValidMonthlyReport(incoming(), reportId) &&
+        incoming().reportId == existing().reportId &&
+        incoming().unitId == existing().unitId &&
+        incoming().companyId == existing().companyId &&
+        incoming().year == existing().year &&
+        incoming().month == existing().month &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'notes', 'indicators', 'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        canUpdateUnitReport(existing().unitId, incoming().indicators, existing().indicators);
+
+      allow delete: if isAdmin() && isValidReportId(reportId);
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(logId) && isValidAuditLog(incoming()) && (isAdmin() || isApprovedUser());
+      allow update, delete: if false;
+    }
+  }
+}
