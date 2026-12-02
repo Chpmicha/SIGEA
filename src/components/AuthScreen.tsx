@@ -61,6 +61,8 @@ function mapFirebaseAuthError(err: unknown): string {
       return 'O provedor E-mail/Senha ainda não foi habilitado no Console Firebase (Authentication → Sign-in method → E-mail/senha). Enquanto isso, o Administrador Master pode acessar via Conta Google.';
     case 'auth/popup-closed-by-user':
       return 'Janela de autenticação Google fechada antes da conclusão.';
+    case 'auth/unauthorized-domain':
+      return `Domínio "${window.location.hostname}" não autorizado no Firebase. Adicione-o em Firebase Console → Authentication → Settings → Authorized domains.`;
     case 'auth/too-many-requests':
       return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.';
     default:
