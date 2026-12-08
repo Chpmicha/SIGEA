@@ -14,6 +14,9 @@ import {
   SECTIONS,
   formatIndicatorValue,
   getAllowedOperationalUnits,
+  getDefaultSystemYear,
+  getEffectiveAllowedSections,
+  getSystemYears,
 } from '../constants/bpma';
 import {
   computeAggregatedIndicators,
@@ -29,6 +32,7 @@ import type {
   UserProfile,
 } from '../types/bpma';
 import { BpmACrest } from './BpmaCrest';
+import { SectionDashboards } from './SectionDashboards';
 
 interface AnalyticsDashboardViewProps {
   profile: UserProfile;
@@ -46,6 +50,14 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
   const hasMultipleCompanies =
     profile.role === 'master_admin' || profile.commandScopeId === 'battalion';
 
+  const effectiveSections = useMemo(
+    () => getEffectiveAllowedSections(profile.role, profile.allowedSections),
+    [profile.role, profile.allowedSections],
+  );
+  const initialTab: 'OVERVIEW' | IndicatorSection =
+    profile.role === 'p3' && effectiveSections.length === 1 ? effectiveSections[0] : 'OVERVIEW';
+
+  const [dashboardTab, setDashboardTab] = useState<'OVERVIEW' | IndicatorSection>(initialTab);
   const [viewMode, setViewMode] = useState<'composite' | 'individual'>(
     canChooseMultiple ? 'composite' : 'individual',
   );
@@ -53,7 +65,7 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
   const [individualUnitId, setIndividualUnitId] = useState<OperationalUnitId>(
     allowedUnits[0]?.id ?? 'chapeco',
   );
-  const [year, setYear] = useState<number>(now.getFullYear());
+  const [year, setYear] = useState<number>(getDefaultSystemYear(now.getFullYear()));
   const [periodMode, setPeriodMode] = useState<'annual' | 'month' | 'range'>('annual');
   const [singleMonth, setSingleMonth] = useState<number>(now.getMonth() + 1);
   const [startMonth, setStartMonth] = useState<number>(1);
@@ -214,7 +226,7 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
   ]);
 
   const maxCompareVal = Math.max(1, ...comparisonBars.map((b) => b.value));
-  const years = [2024, 2025, 2026, 2027];
+  const years = useMemo(() => getSystemYears(), []);
 
   // SVG line chart coordinates
   const chartW = 640;
@@ -241,13 +253,14 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
       <div className="hidden print-only border-b-2 border-slate-900 pb-4 mb-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <BpmACrest className="w-12 h-12" />
+            <BpmACrest className="w-16 h-16 shrink-0" />
             <div>
               <div className="text-xs uppercase tracking-wider text-slate-600 font-semibold">
                 Polícia Militar de Santa Catarina · Comando de Policiamento Ambiental
               </div>
               <h1 className="text-xl font-bold text-slate-900">
                 2º Batalhão de Polícia Militar Ambiental — Relatório Estatístico
+                {dashboardTab !== 'OVERVIEW' ? ` (${dashboardTab})` : ''}
               </h1>
             </div>
           </div>
@@ -259,6 +272,7 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
         <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-800">
           <span><strong>Escopo:</strong> {scopeLabel}</span>
           <span><strong>Período:</strong> {periodLabel}</span>
+          <span><strong>Painel:</strong> {dashboardTab === 'OVERVIEW' ? 'Visão Geral (32 Indicadores)' : `Seção ${dashboardTab}`}</span>
           <span><strong>Base:</strong> {includeDrafts ? 'Consolidados + Rascunhos' : 'Somente Consolidados'}</span>
         </div>
       </div>
@@ -287,12 +301,13 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
                 scopeLabel,
                 periodLabel,
                 year,
+                sectionFilter: dashboardTab,
               })
             }
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
-            Exportar Excel (.xlsx)
+            {dashboardTab === 'OVERVIEW' ? 'Exportar Excel (.xlsx)' : `Exportar ${dashboardTab} (.xlsx)`}
           </button>
           <button
             type="button"
@@ -301,6 +316,7 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
                 rows: aggregatedRows,
                 units: activeUnits,
                 year,
+                sectionFilter: dashboardTab,
               })
             }
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
@@ -317,6 +333,48 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
             Imprimir / PDF
           </button>
         </div>
+      </div>
+
+      {/* Dashboard Navigation: Visão Geral + 5 Seções */}
+      <div className="bg-white border border-slate-200 rounded-lg p-1.5 flex items-center gap-1 overflow-x-auto no-print">
+        <button
+          type="button"
+          onClick={() => setDashboardTab('OVERVIEW')}
+          className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            dashboardTab === 'OVERVIEW'
+              ? 'bg-emerald-800 text-white'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          Visão Geral (32)
+        </button>
+        {SECTIONS.map((s) => {
+          const isActive = dashboardTab === s.id;
+          const shortTitle =
+            s.id === 'P3'
+              ? 'P3 · Operações'
+              : s.id === 'FAUNA'
+                ? 'FAUNA · Animais'
+                : s.id === 'SETEC'
+                  ? 'SETEC · Processos e Área'
+                  : s.id === 'GEA'
+                    ? 'GEA · Educação'
+                    : 'P1 · Efetivo';
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setDashboardTab(s.id)}
+              className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isActive
+                  ? 'bg-emerald-800 text-white'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              {shortTitle}
+            </button>
+          );
+        })}
       </div>
 
       {/* Filter Control Strip */}
@@ -467,7 +525,40 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
         </div>
       </div>
 
-      {/* 6 Primary KPI Cards */}
+      {periodFilteredReports.length === 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2 no-print">
+          <span>
+            Nenhuma competência {includeDrafts ? 'lançada' : 'consolidada'} foi encontrada para{' '}
+            <strong>{periodLabel}</strong> no escopo selecionado.
+          </span>
+          {!includeDrafts && (
+            <button
+              type="button"
+              onClick={() => setIncludeDrafts(true)}
+              className="font-semibold underline hover:text-amber-950 cursor-pointer whitespace-nowrap"
+            >
+              Incluir rascunhos não enviados
+            </button>
+          )}
+        </div>
+      )}
+
+      {dashboardTab !== 'OVERVIEW' ? (
+        <SectionDashboards
+          section={dashboardTab}
+          aggregatedRows={aggregatedRows}
+          periodFilteredReports={periodFilteredReports}
+          statusFilteredReports={statusFilteredReports}
+          activeUnits={activeUnits}
+          year={year}
+          periodLabel={periodLabel}
+          hasMultipleCompanies={hasMultipleCompanies}
+          viewMode={viewMode}
+          companyFilter={companyFilter}
+        />
+      ) : (
+        <>
+          {/* 6 Primary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <div className="bg-white border border-slate-200 rounded-lg p-4">
           <div className="text-xs text-slate-500">01 · Ocorrências Atendidas</div>
@@ -475,7 +566,8 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
             {formatIndicatorValue(getRowTotal('ind_01'), 'ind_01')}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            Pendentes (02): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_02'), 'ind_02')}</span>
+            Pendentes (02, últ. mês):{' '}
+            <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_02'), 'ind_02')}</span>
           </div>
         </div>
 
@@ -525,7 +617,7 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
             {formatIndicatorValue(getRowTotal('ind_32'), 'ind_32')}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            Última competência do período
+            Último mês preenchido · não somado
           </div>
         </div>
       </div>
@@ -540,7 +632,11 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
                 <TrendingUp className="w-4 h-4 text-emerald-700" />
                 Evolução Histórica Anual ({year} vs {year - 1})
               </h3>
-              <p className="text-xs text-slate-500">Comparativo mensal dentro do escopo selecionado</p>
+              <p className="text-xs text-slate-500">
+                {trendIndicatorDef.aggregation === 'snapshot'
+                  ? 'Valor absoluto existente em cada mês (não acumulado no ano)'
+                  : 'Comparativo mensal dentro do escopo selecionado'}
+              </p>
             </div>
             <select
               value={trendIndicatorKey}
@@ -660,7 +756,12 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
                 <BarChart3 className="w-4 h-4 text-emerald-700" />
                 Comparativo entre {compareGrouping === 'company' && hasMultipleCompanies ? 'Companhias' : 'Unidades'}
               </h3>
-              <p className="text-xs text-slate-500">{periodLabel}</p>
+              <p className="text-xs text-slate-500">
+                {periodLabel}
+                {compareIndicatorDef.aggregation === 'snapshot'
+                  ? ' · Valor absoluto (últ. competência, não somado)'
+                  : ''}
+              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -806,6 +907,11 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
                     {row.unitLabel === 'ha' && (
                       <span className="text-slate-400 font-normal ml-1">(ha)</span>
                     )}
+                    {row.aggregation === 'snapshot' && (
+                      <span className="text-slate-500 font-normal ml-1.5 text-[11px]">
+                        · Última competência (não somado)
+                      </span>
+                    )}
                   </td>
                   <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-slate-900 bg-emerald-50/40">
                     {formatIndicatorValue(row.total, row.key)}
@@ -825,6 +931,8 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
           </table>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

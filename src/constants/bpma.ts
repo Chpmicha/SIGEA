@@ -270,7 +270,7 @@ export const SECTIONS: { id: IndicatorSection; label: string; range: string }[] 
 
 export const INDICATORS: IndicatorDefinition[] = [
   { code: '01', key: 'ind_01', section: 'P3', label: 'OCORRÊNCIAS ATENDIDAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '02', key: 'ind_02', section: 'P3', label: 'OCORRÊNCIAS PENDENTES DE ATENDIMENTO', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '02', key: 'ind_02', section: 'P3', label: 'OCORRÊNCIAS PENDENTES DE ATENDIMENTO', unitLabel: 'un', isDecimal: false, aggregation: 'snapshot' },
   { code: '03', key: 'ind_03', section: 'P3', label: 'AÇÕES PREVENTIVAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
   { code: '04', key: 'ind_04', section: 'P3', label: 'ARMAS DE FOGO APREENDIDAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
   { code: '05', key: 'ind_05', section: 'P3', label: "NIPAS's", unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
@@ -371,4 +371,19 @@ export function formatIndicatorValue(value: number, indicatorKey: IndicatorKey):
     return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
   return Math.round(value).toLocaleString('pt-BR');
+}
+
+export const MIN_SYSTEM_YEAR = 2026;
+
+export function getSystemYears(currentYear = new Date().getFullYear()): number[] {
+  const endYear = Math.max(2030, currentYear + 2);
+  const years: number[] = [];
+  for (let y = MIN_SYSTEM_YEAR; y <= endYear; y++) {
+    years.push(y);
+  }
+  return years;
+}
+
+export function getDefaultSystemYear(currentYear = new Date().getFullYear()): number {
+  return Math.max(MIN_SYSTEM_YEAR, currentYear);
 }

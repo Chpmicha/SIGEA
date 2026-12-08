@@ -118,7 +118,7 @@ function MainShell() {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-center space-y-3">
-          <BpmACrest className="w-10 h-10 mx-auto" />
+          <BpmACrest className="w-16 h-16 mx-auto" />
           <p className="text-xs font-medium text-slate-600">Carregando sistema do 2º BPMA...</p>
         </div>
       </div>
@@ -204,9 +204,9 @@ function MainShell() {
         }`}
       >
         <div>
-          <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <BpmACrest className="w-8 h-8 shrink-0" />
+          <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <BpmACrest className="w-11 h-11 shrink-0" />
               <div className="min-w-0">
                 <div className="text-sm font-bold text-slate-900 truncate">SIGEA · 2º BPMA</div>
                 <div className="text-[11px] text-slate-500 truncate">Estatística Ambiental</div>

@@ -271,7 +271,7 @@ export function AuthScreen({
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="max-w-lg w-full bg-white border border-slate-200 rounded-lg p-8 space-y-6">
           <div className="flex items-center gap-3">
-            <BpmACrest className="w-10 h-10 shrink-0" />
+            <BpmACrest className="w-14 h-14 shrink-0" />
             <div>
               <h1 className="text-lg font-bold text-slate-900">Verificação de Administrador Master</h1>
               <p className="text-xs text-slate-500">SIGEA · 2º Batalhão de Polícia Militar Ambiental</p>
@@ -338,7 +338,7 @@ export function AuthScreen({
         <div className="max-w-xl w-full bg-white border border-slate-200 rounded-lg p-8 space-y-6">
           <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4">
             <div className="flex items-center gap-3">
-              <BpmACrest className="w-10 h-10 shrink-0" />
+              <BpmACrest className="w-14 h-14 shrink-0" />
               <div>
                 <h1 className="text-lg font-bold text-slate-900">Completar Solicitação de Acesso</h1>
                 <p className="text-xs text-slate-500">Conectado como {firebaseUser.email}</p>
@@ -457,7 +457,7 @@ export function AuthScreen({
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="max-w-lg w-full bg-white border border-slate-200 rounded-lg p-8 space-y-6">
           <div className="flex items-center gap-3 border-b border-slate-200 pb-4">
-            <BpmACrest className="w-10 h-10 shrink-0" />
+            <BpmACrest className="w-14 h-14 shrink-0" />
             <div>
               <h1 className="text-lg font-bold text-slate-900">SIGEA — 2º BPMA</h1>
               <p className="text-xs text-slate-500">Controle de Homologação de Acesso</p>
@@ -549,7 +549,7 @@ export function AuthScreen({
       <div className="lg:w-5/12 bg-emerald-950 text-white p-8 lg:p-12 flex flex-col justify-between">
         <div className="space-y-8">
           <div className="flex items-center gap-3.5">
-            <BpmACrest className="w-12 h-12 shrink-0" />
+            <BpmACrest className="w-16 h-16 shrink-0" />
             <div>
               <div className="text-xs font-medium text-emerald-300 tracking-wide">
                 Polícia Militar de Santa Catarina

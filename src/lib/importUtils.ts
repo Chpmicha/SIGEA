@@ -599,7 +599,7 @@ export function parseImportWorkbook(params: {
 
   if (rows.length === 0) {
     warnings.push(
-      'Nenhuma competência compatível foi identificada. Utilize a Planilha Modelo (2025/2026) ou garanta colunas com Ano, Mês e códigos dos indicadores (01 a 32).',
+      'Nenhuma competência compatível foi identificada. Utilize a Planilha Modelo (32×12 ou Lote) ou garanta colunas com Ano, Mês e códigos dos indicadores (01 a 32).',
     );
   }
 
@@ -616,12 +616,32 @@ export function downloadImportTemplateExcel(params: {
   allowedSections: IndicatorSection[];
 }): void {
   const { unitIds, years, allowedSections } = params;
+  const targetYears = years.length > 0 ? years : [2026];
+  const primaryYear = targetYears[targetYears.length - 1] ?? 2026;
   const wb = XLSX.utils.book_new();
   const allowedSet = new Set(allowedSections);
 
-  // Sheet 1: Lote Mensal (2025 e 2026)
+  // Sheet 1: Matriz Anual 32x12 (prioritária para preenchimento por unidade)
+  const primaryUnit = getOperationalUnitById(unitIds[0] ?? 'chapeco');
+  const matrixAoA: (string | number)[][] = [
+    [`Unidade: ${primaryUnit?.name ?? 'Chapecó'}`, `Ano: ${primaryYear}`],
+    ['Código', 'Seção', 'Indicador', ...MONTHS_PT.map((m) => m.short)],
+  ];
+  for (const ind of INDICATORS) {
+    if (!allowedSet.has(ind.section)) continue;
+    matrixAoA.push([
+      ind.code,
+      ind.section,
+      ind.label,
+      ...MONTHS_PT.map(() => ''),
+    ]);
+  }
+  const wsMatrix = XLSX.utils.aoa_to_sheet(matrixAoA);
+  XLSX.utils.book_append_sheet(wb, wsMatrix, 'Modelo_Matriz_32x12');
+
+  // Sheet 2: Lote Mensal (uma linha por competência)
   const batchRows: Record<string, string | number>[] = [];
-  for (const year of years) {
+  for (const year of targetYears) {
     for (const unitId of unitIds) {
       const unitInfo = getOperationalUnitById(unitId);
       for (const m of MONTHS_PT) {
@@ -641,31 +661,14 @@ export function downloadImportTemplateExcel(params: {
       }
     }
   }
+  const yearsLabel = targetYears.length === 1 ? String(targetYears[0]) : `${targetYears[0]}_${targetYears[targetYears.length - 1]}`;
   const wsBatch = XLSX.utils.json_to_sheet(batchRows);
-  XLSX.utils.book_append_sheet(wb, wsBatch, 'Dados_2025_2026');
-
-  // Sheet 2: Matriz Anual 32x12 (exemplo para 2026)
-  const primaryUnit = getOperationalUnitById(unitIds[0] ?? 'chapeco');
-  const matrixAoA: (string | number)[][] = [
-    [`Unidade: ${primaryUnit?.name ?? 'Chapecó'}`, `Ano: ${years[years.length - 1] ?? 2026}`],
-    ['Código', 'Seção', 'Indicador', ...MONTHS_PT.map((m) => m.short)],
-  ];
-  for (const ind of INDICATORS) {
-    if (!allowedSet.has(ind.section)) continue;
-    matrixAoA.push([
-      ind.code,
-      ind.section,
-      ind.label,
-      ...MONTHS_PT.map(() => ''),
-    ]);
-  }
-  const wsMatrix = XLSX.utils.aoa_to_sheet(matrixAoA);
-  XLSX.utils.book_append_sheet(wb, wsMatrix, 'Modelo_Matriz_32x12');
+  XLSX.utils.book_append_sheet(wb, wsBatch, `Dados_${yearsLabel}`.slice(0, 31));
 
   // Sheet 3: Instruções
   const instructions = [
-    { Tópico: '1. Abas aceitas', Orientação: 'Preencha a aba "Dados_2025_2026" (uma linha por mês/ano) OU preencha a aba "Modelo_Matriz_32x12" (indicadores nas linhas e meses Jan–Dez nas colunas). Linhas ou meses deixados em branco são ignorados automaticamente.' },
-    { Tópico: '2. Anos 2025 e 2026', Orientação: 'Na aba "Dados_2025_2026" já constam os 12 meses de 2025 e os 12 meses de 2026. Preencha apenas as competências que deseja importar.' },
+    { Tópico: '1. Abas aceitas', Orientação: `Preencha a aba "Modelo_Matriz_32x12" (indicadores nas linhas e meses Jan–Dez nas colunas para o ano ${primaryYear}) OU preencha a aba "Dados_${yearsLabel}" (uma linha por mês/ano). Meses deixados em branco são ignorados automaticamente.` },
+    { Tópico: '2. Identificação Unidade/Ano', Orientação: 'Na matriz 32×12, mantenha na primeira linha o nome da Unidade e o Ano (ex.: Unidade: Chapecó | Ano: 2026). Ao importar, você também pode confirmar a unidade padrão e o ano na tela.' },
     { Tópico: '3. Nomes de Unidade', Orientação: 'Unidades aceitas: Chapecó, Concórdia, São Miguel do Oeste, Lages, Curitibanos, Joaçaba, Canoinhas, Caçador, Porto União.' },
     { Tópico: '4. Decimais (Hectares)', Orientação: 'Indicadores 22, 23 e 24 aceitam casas decimais (ex.: 12,50 ou 12.50).' },
     { Tópico: '5. Permissões por Seção', Orientação: 'Operadores restritos a seções específicas importam apenas os indicadores das suas seções autorizadas, preservando as demais seções.' },
@@ -674,5 +677,5 @@ export function downloadImportTemplateExcel(params: {
   XLSX.utils.book_append_sheet(wb, wsHelp, 'Instrucoes');
 
   const unitSlug = unitIds.length === 1 ? unitIds[0] : 'todas_unidades';
-  XLSX.writeFile(wb, `SIGEA_Modelo_Importacao_${unitSlug}_2025_2026.xlsx`);
+  XLSX.writeFile(wb, `SIGEA_Modelo_Importacao_${unitSlug}_${yearsLabel}.xlsx`);
 }

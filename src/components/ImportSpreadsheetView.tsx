@@ -13,8 +13,10 @@ import {
   MONTHS_PT,
   OPERATIONAL_UNITS,
   formatSectionsSummary,
+  getDefaultSystemYear,
   getEffectiveAllowedSections,
   getOperationalUnitById,
+  getSystemYears,
 } from '../constants/bpma';
 import { saveMonthlyReport } from '../lib/bpmaService';
 import {
@@ -36,14 +38,7 @@ interface ImportSpreadsheetViewProps {
   defaultUnitId: OperationalUnitId;
 }
 
-type YearScope = '2025_2026' | '2026' | '2025' | 'all';
-
-const YEAR_SCOPE_OPTIONS: { id: YearScope; label: string; years: number[] }[] = [
-  { id: '2025_2026', label: '2025 e 2026 (Histórico + Atual)', years: [2025, 2026] },
-  { id: '2026', label: 'Somente 2026', years: [2026] },
-  { id: '2025', label: 'Somente 2025', years: [2025] },
-  { id: 'all', label: 'Todos (2024 a 2027)', years: [2024, 2025, 2026, 2027] },
-];
+type YearScope = 'all' | '2026' | '2027';
 
 export function ImportSpreadsheetView({
   profile,
@@ -60,11 +55,25 @@ export function ImportSpreadsheetView({
   );
   const isPartialOperator = !isMasterAdmin && allowedSections.length < ALL_SECTIONS.length;
 
+  const systemYears = useMemo(() => getSystemYears(), []);
+  const yearScopeOptions = useMemo<{ id: YearScope; label: string; years: number[] }[]>(
+    () => [
+      {
+        id: 'all',
+        label: `2026 em diante (${systemYears[0]} a ${systemYears[systemYears.length - 1]})`,
+        years: systemYears,
+      },
+      { id: '2026', label: 'Somente 2026 (Histórico)', years: [2026] },
+      { id: '2027', label: 'Somente 2027', years: [2027] },
+    ],
+    [systemYears],
+  );
+
   const [selectedUnitId, setSelectedUnitId] = useState<OperationalUnitId>(
     isMasterAdmin ? defaultUnitId : fixedUnitId,
   );
-  const [yearScope, setYearScope] = useState<YearScope>('2025_2026');
-  const [defaultYear, setDefaultYear] = useState<number>(2026);
+  const [yearScope, setYearScope] = useState<YearScope>('all');
+  const [defaultYear, setDefaultYear] = useState<number>(() => getDefaultSystemYear());
   const [targetStatus, setTargetStatus] = useState<ReportStatus>('submitted');
   const [includeAllUnitsInTemplate, setIncludeAllUnitsInTemplate] = useState<boolean>(false);
 
@@ -78,7 +87,7 @@ export function ImportSpreadsheetView({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const effectiveUnitId = isMasterAdmin ? selectedUnitId : fixedUnitId;
-  const currentYearScopeObj = YEAR_SCOPE_OPTIONS.find((o) => o.id === yearScope) ?? YEAR_SCOPE_OPTIONS[0];
+  const currentYearScopeObj = yearScopeOptions.find((o) => o.id === yearScope) ?? yearScopeOptions[0];
 
   const existingReportMap = useMemo(() => {
     const map = new Map<string, MonthlyReport>();
@@ -134,7 +143,7 @@ export function ImportSpreadsheetView({
         ? OPERATIONAL_UNITS.map((u) => u.id)
         : [effectiveUnitId];
     const templateYears =
-      yearScope === '2025' ? [2025] : yearScope === '2026' ? [2026] : [2025, 2026];
+      yearScope === '2026' ? [2026] : yearScope === '2027' ? [2027] : [defaultYear];
 
     downloadImportTemplateExcel({
       unitIds,
@@ -249,10 +258,10 @@ export function ImportSpreadsheetView({
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
           <div className="space-y-1">
             <h3 className="text-base font-bold text-slate-900">
-              Importação em Lote de Planilhas (2025 e 2026)
+              Importação em Lote de Planilhas (2026 em diante)
             </h3>
             <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
-              Importe meses consolidados de 2025 e 2026 via Excel (.xlsx/.xls) ou CSV. O sistema reconhece automaticamente tanto a planilha modelo em linhas quanto matrizes anuais com indicadores (01 a 32) nas linhas e meses (Jan a Dez) nas colunas.
+              Importe meses consolidados a partir de 2026 via Excel (.xlsx/.xls) ou CSV. O sistema reconhece automaticamente matrizes anuais 32×12 por unidade (indicadores 01 a 32 nas linhas e meses Jan a Dez nas colunas) e planilhas em linhas.
             </p>
           </div>
 
@@ -262,7 +271,7 @@ export function ImportSpreadsheetView({
             className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5 text-emerald-800" />
-            Baixar Planilha Modelo (2025 / 2026)
+            Baixar Planilha Modelo ({yearScope === '2026' ? 2026 : yearScope === '2027' ? 2027 : defaultYear})
           </button>
         </div>
 
@@ -302,10 +311,15 @@ export function ImportSpreadsheetView({
             </label>
             <select
               value={yearScope}
-              onChange={(e) => setYearScope(e.target.value as YearScope)}
+              onChange={(e) => {
+                const next = e.target.value as YearScope;
+                setYearScope(next);
+                if (next === '2026') setDefaultYear(2026);
+                else if (next === '2027') setDefaultYear(2027);
+              }}
               className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
             >
-              {YEAR_SCOPE_OPTIONS.map((opt) => (
+              {yearScopeOptions.map((opt) => (
                 <option key={opt.id} value={opt.id}>
                   {opt.label}
                 </option>
@@ -322,10 +336,11 @@ export function ImportSpreadsheetView({
               onChange={(e) => setDefaultYear(Number(e.target.value))}
               className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700 font-mono"
             >
-              <option value={2026}>2026</option>
-              <option value={2025}>2025</option>
-              <option value={2024}>2024</option>
-              <option value={2027}>2027</option>
+              {systemYears.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
             </select>
           </div>
 

@@ -18,8 +18,10 @@ import {
   buildReportId,
   createEmptyIndicatorMap,
   formatSectionsSummary,
+  getDefaultSystemYear,
   getEffectiveAllowedSections,
   getOperationalUnitById,
+  getSystemYears,
 } from '../constants/bpma';
 import { saveMonthlyReport } from '../lib/bpmaService';
 import { ImportSpreadsheetView } from './ImportSpreadsheetView';
@@ -64,7 +66,7 @@ export function DataEntryView({
     isMasterAdmin && initialUnitId ? initialUnitId : fixedUnitId,
   );
   const [entryMode, setEntryMode] = useState<'manual' | 'import'>('manual');
-  const [year, setYear] = useState<number>(initialYear ?? now.getFullYear());
+  const [year, setYear] = useState<number>(initialYear ?? getDefaultSystemYear(now.getFullYear()));
   const [month, setMonth] = useState<number>(initialMonth ?? now.getMonth() + 1);
   const [sectionFilter, setSectionFilter] = useState<'ALL' | IndicatorSection>('ALL');
   const [onlyMySections, setOnlyMySections] = useState<boolean>(isPartialOperator);
@@ -175,7 +177,7 @@ export function DataEntryView({
     setDirty(true);
   };
 
-  const years = [2024, 2025, 2026, 2027];
+  const years = useMemo(() => getSystemYears(), []);
 
   return (
     <div className="space-y-6">
@@ -234,7 +236,7 @@ export function DataEntryView({
               }`}
             >
               <Upload className="w-3.5 h-3.5" />
-              Importar Planilha (2025 / 2026)
+              Importar Planilha (32×12 / Lote)
             </button>
           </div>
         </div>
@@ -459,11 +461,20 @@ export function DataEntryView({
                         {ind.section}
                       </td>
                       <td className="py-2 px-4 text-xs sm:text-sm text-slate-900 font-medium">
-                        <span>{ind.label}</span>
-                        {!canEditIndicator && (
-                          <span className="ml-2 text-[11px] font-normal text-slate-400">
-                            · Somente leitura
-                          </span>
+                        <div>
+                          <span>{ind.label}</span>
+                          {!canEditIndicator && (
+                            <span className="ml-2 text-[11px] font-normal text-slate-400">
+                              · Somente leitura
+                            </span>
+                          )}
+                        </div>
+                        {ind.aggregation === 'snapshot' && (
+                          <div className="text-[11px] font-normal text-emerald-800/80 mt-0.5">
+                            {ind.key === 'ind_02'
+                              ? 'Valor absoluto do mês (ocorrências pendentes na unidade · não se soma ao final do ano)'
+                              : 'Valor absoluto do mês (efetivo existente na unidade · não se soma ao final do ano)'}
+                          </div>
                         )}
                       </td>
                       <td className="py-2 px-3 text-xs text-slate-500">

@@ -1,6 +1,11 @@
 import { AlertCircle, CheckCircle2, Clock } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { MONTHS_PT, getAllowedOperationalUnits } from '../constants/bpma';
+import {
+  MONTHS_PT,
+  getAllowedOperationalUnits,
+  getDefaultSystemYear,
+  getSystemYears,
+} from '../constants/bpma';
 import type { MonthlyReport, OperationalUnitId, UserProfile } from '../types/bpma';
 
 interface PendingMatrixViewProps {
@@ -15,7 +20,7 @@ export function PendingMatrixView({
   onOpenDataEntry,
 }: PendingMatrixViewProps) {
   const now = new Date();
-  const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
+  const [selectedYear, setSelectedYear] = useState<number>(getDefaultSystemYear(now.getFullYear()));
   const [referenceMonth, setReferenceMonth] = useState<number>(now.getMonth() + 1);
 
   const allowedUnits = useMemo(
@@ -44,7 +49,7 @@ export function PendingMatrixView({
     return { submitted, draft, pending, unitRows };
   }, [allowedUnits, reports, selectedYear, referenceMonth]);
 
-  const years = [2024, 2025, 2026, 2027];
+  const years = useMemo(() => getSystemYears(), []);
 
   return (
     <div className="space-y-6">
