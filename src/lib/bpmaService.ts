@@ -143,16 +143,22 @@ export async function createPendingUserProfile(params: {
   user: User;
   fullName: string;
   rank: string;
+  email?: string;
   requestedUnitId: RequestedUnitId;
   requestedRole: RequestedRole;
   requestedSections?: IndicatorSection[];
 }): Promise<void> {
-  const { user, fullName, rank, requestedUnitId, requestedRole, requestedSections } = params;
+  const { user, fullName, rank, email, requestedUnitId, requestedRole, requestedSections } = params;
   const path = `users/${user.uid}`;
 
   const safeName = clampString(fullName, 120);
   const safeRank = clampString(rank, 60);
-  const safeEmail = clampString(user.email || '', 160);
+  const resolvedEmail =
+    email?.trim() ||
+    user.email ||
+    user.providerData?.find((p) => p.email)?.email ||
+    '';
+  const safeEmail = clampString(resolvedEmail, 160);
   const cleanRequestedSections =
     requestedRole === 'p3' ? sanitizeSections(requestedSections) : [];
 
@@ -161,6 +167,9 @@ export async function createPendingUserProfile(params: {
   }
   if (safeRank.length < 2) {
     throw new Error('Informe o posto ou graduação.');
+  }
+  if (safeEmail.length < 5 || !safeEmail.includes('@')) {
+    throw new Error('Informe um e-mail funcional válido (mínimo 5 caracteres) para concluir o cadastro.');
   }
   if (requestedRole === 'p3' && cleanRequestedSections.length === 0) {
     throw new Error('Selecione ao menos uma seção para inserção de dados.');

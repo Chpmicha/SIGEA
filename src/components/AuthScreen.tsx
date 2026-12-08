@@ -78,6 +78,7 @@ export function AuthScreen({
 }: AuthScreenProps) {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
+  const [googleEmail, setGoogleEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -147,6 +148,7 @@ export function AuthScreen({
         user: cred.user,
         fullName,
         rank,
+        email: email.trim(),
         requestedUnitId,
         requestedRole,
         requestedSections: requestedRole === 'p3' ? requestedSections : [],
@@ -180,6 +182,15 @@ export function AuthScreen({
   const handleCompleteGoogleProfile = async (e: FormEvent) => {
     e.preventDefault();
     if (!firebaseUser) return;
+    const resolvedEmail = (
+      firebaseUser.email ||
+      firebaseUser.providerData?.find((p) => p.email)?.email ||
+      googleEmail
+    ).trim();
+    if (resolvedEmail.length < 5 || !resolvedEmail.includes('@')) {
+      setErrorMsg('Informe um e-mail funcional válido para concluir o cadastro.');
+      return;
+    }
     if (requestedRole === 'p3' && requestedSections.length === 0) {
       setErrorMsg('Selecione ao menos uma seção (P3, FAUNA, SETEC, GEA, P1) ou marque Todas.');
       return;
@@ -191,6 +202,7 @@ export function AuthScreen({
         user: firebaseUser,
         fullName: fullName.trim() || firebaseUser.displayName || '',
         rank,
+        email: resolvedEmail,
         requestedUnitId,
         requestedRole,
         requestedSections: requestedRole === 'p3' ? requestedSections : [],
@@ -333,6 +345,8 @@ export function AuthScreen({
 
   // Signed in with Firebase Auth, waiting to submit initial registration profile (e.g. Google login first time)
   if (firebaseUser && profileLoaded && !profile) {
+    const detectedGoogleEmail =
+      firebaseUser.email || firebaseUser.providerData?.find((p) => p.email)?.email || '';
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
         <div className="max-w-xl w-full bg-white border border-slate-200 rounded-lg p-8 space-y-6">
@@ -341,7 +355,9 @@ export function AuthScreen({
               <BpmACrest className="w-14 h-14 shrink-0" />
               <div>
                 <h1 className="text-lg font-bold text-slate-900">Completar Solicitação de Acesso</h1>
-                <p className="text-xs text-slate-500">Conectado como {firebaseUser.email}</p>
+                <p className="text-xs text-slate-500">
+                  Conectado como {detectedGoogleEmail || firebaseUser.displayName || 'Conta Google'}
+                </p>
               </div>
             </div>
             <button
@@ -380,6 +396,23 @@ export function AuthScreen({
                 />
               </div>
             </div>
+
+            {!detectedGoogleEmail && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">E-mail Funcional</label>
+                <input
+                  type="email"
+                  required
+                  value={googleEmail}
+                  onChange={(e) => setGoogleEmail(e.target.value)}
+                  placeholder="nome@pm.sc.gov.br"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  Sua conta Google não informou o endereço de e-mail. Digite seu e-mail funcional para concluir o cadastro.
+                </p>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Unidade / Organização</label>
