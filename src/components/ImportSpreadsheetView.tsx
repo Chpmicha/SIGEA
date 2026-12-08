@@ -23,6 +23,7 @@ import {
   buildReportKey,
   downloadImportTemplateExcel,
   parseImportWorkbook,
+  type ImportTemplateLayout,
   type ParsedImportRow,
 } from '../lib/importUtils';
 import type {
@@ -69,13 +70,14 @@ export function ImportSpreadsheetView({
     [systemYears],
   );
 
-  const [selectedUnitId, setSelectedUnitId] = useState<OperationalUnitId>(
-    isMasterAdmin ? defaultUnitId : fixedUnitId,
+  const [selectedUnitId, setSelectedUnitId] = useState<OperationalUnitId | 'ALL'>(
+    isMasterAdmin ? 'ALL' : fixedUnitId,
   );
   const [yearScope, setYearScope] = useState<YearScope>('all');
   const [defaultYear, setDefaultYear] = useState<number>(() => getDefaultSystemYear());
   const [targetStatus, setTargetStatus] = useState<ReportStatus>('submitted');
-  const [includeAllUnitsInTemplate, setIncludeAllUnitsInTemplate] = useState<boolean>(false);
+  const [includeAllUnitsInTemplate, setIncludeAllUnitsInTemplate] = useState<boolean>(isMasterAdmin);
+  const [templateLayout, setTemplateLayout] = useState<ImportTemplateLayout>('both');
 
   const [fileName, setFileName] = useState<string>('');
   const [parsedRows, setParsedRows] = useState<ParsedImportRow[]>([]);
@@ -86,7 +88,13 @@ export function ImportSpreadsheetView({
   const [resultMsg, setResultMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const effectiveUnitId = isMasterAdmin ? selectedUnitId : fixedUnitId;
+  const effectiveDefaultUnitId: OperationalUnitId | null = isMasterAdmin
+    ? selectedUnitId === 'ALL'
+      ? null
+      : selectedUnitId
+    : fixedUnitId;
+  const fallbackTemplateUnitId: OperationalUnitId =
+    selectedUnitId === 'ALL' ? defaultUnitId : selectedUnitId;
   const currentYearScopeObj = yearScopeOptions.find((o) => o.id === yearScope) ?? yearScopeOptions[0];
 
   const existingReportMap = useMemo(() => {
@@ -108,7 +116,7 @@ export function ImportSpreadsheetView({
       const parsed = parseImportWorkbook({
         buffer,
         fileName: file.name,
-        defaultUnitId: effectiveUnitId,
+        defaultUnitId: effectiveDefaultUnitId,
         defaultYear,
         allowedYears: currentYearScopeObj.years,
         allowedSections,
@@ -139,9 +147,9 @@ export function ImportSpreadsheetView({
 
   const handleDownloadTemplate = () => {
     const unitIds =
-      isMasterAdmin && includeAllUnitsInTemplate
+      isMasterAdmin && (selectedUnitId === 'ALL' || includeAllUnitsInTemplate)
         ? OPERATIONAL_UNITS.map((u) => u.id)
-        : [effectiveUnitId];
+        : [isMasterAdmin ? fallbackTemplateUnitId : fixedUnitId];
     const templateYears =
       yearScope === '2026' ? [2026] : yearScope === '2027' ? [2027] : [defaultYear];
 
@@ -149,6 +157,7 @@ export function ImportSpreadsheetView({
       unitIds,
       years: templateYears,
       allowedSections,
+      layout: templateLayout,
     });
   };
 
@@ -242,13 +251,15 @@ export function ImportSpreadsheetView({
   const updateSummary = useMemo(() => {
     let creates = 0;
     let updates = 0;
+    const unitSet = new Set<OperationalUnitId>();
     for (const r of selectedRows) {
       if (!r.unitId || !r.year || !r.month) continue;
+      unitSet.add(r.unitId);
       const key = buildReportKey(r.unitId, r.year, r.month);
       if (existingReportMap.has(key)) updates++;
       else creates++;
     }
-    return { creates, updates };
+    return { creates, updates, unitCount: unitSet.size };
   }, [selectedRows, existingReportMap]);
 
   return (
@@ -261,7 +272,7 @@ export function ImportSpreadsheetView({
               Importação em Lote de Planilhas (2026 em diante)
             </h3>
             <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
-              Importe meses consolidados a partir de 2026 via Excel (.xlsx/.xls) ou CSV. O sistema reconhece automaticamente matrizes anuais 33×12 por unidade (indicadores 01 a 33 nas linhas e meses Jan a Dez nas colunas) e planilhas em linhas.
+              Importe meses consolidados a partir de 2026 via Excel (.xlsx/.xls) ou CSV. O sistema reconhece automaticamente tanto o modelo em <strong>Lote por Linhas</strong> (aba única com coluna Unidade/Ano/Mês para todas as 9 unidades, inclusive planilhas de 32 ou 33 indicadores e arquivos exportados pelo sistema) quanto o modelo <strong>Matriz 33×12</strong> (indicadores nas linhas × Jan a Dez nas colunas).
             </p>
           </div>
 
@@ -279,16 +290,21 @@ export function ImportSpreadsheetView({
           {isMasterAdmin ? (
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Unidade Padrão (se ausente na planilha)
+                Unidade(s) na Importação
               </label>
               <select
                 value={selectedUnitId}
-                onChange={(e) => setSelectedUnitId(e.target.value as OperationalUnitId)}
+                onChange={(e) => {
+                  const val = e.target.value as OperationalUnitId | 'ALL';
+                  setSelectedUnitId(val);
+                  if (val === 'ALL') setIncludeAllUnitsInTemplate(true);
+                }}
                 className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
               >
+                <option value="ALL">Todas as 9 unidades (detectar na planilha)</option>
                 {OPERATIONAL_UNITS.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name} ({u.companyLabel})
+                    {u.name} ({u.companyLabel}) — padrão se ausente
                   </option>
                 ))}
               </select>
@@ -329,7 +345,7 @@ export function ImportSpreadsheetView({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Ano Padrão (para matriz 33×12 sem aba com ano)
+              Ano Padrão (se ausente na planilha)
             </label>
             <select
               value={defaultYear}
@@ -374,13 +390,31 @@ export function ImportSpreadsheetView({
               <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  checked={includeAllUnitsInTemplate}
-                  onChange={(e) => setIncludeAllUnitsInTemplate(e.target.checked)}
+                  checked={selectedUnitId === 'ALL' || includeAllUnitsInTemplate}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIncludeAllUnitsInTemplate(checked);
+                    if (!checked && selectedUnitId === 'ALL') {
+                      setSelectedUnitId(defaultUnitId);
+                    }
+                  }}
                   className="h-3.5 w-3.5 accent-emerald-800 rounded cursor-pointer"
                 />
                 <span>Gerar modelo com todas as 9 unidades</span>
               </label>
             )}
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+              <span>Modelo para download:</span>
+              <select
+                value={templateLayout}
+                onChange={(e) => setTemplateLayout(e.target.value as ImportTemplateLayout)}
+                className="px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              >
+                <option value="both">Ambos (Lote em Linhas + Matriz 33×12)</option>
+                <option value="batch">Somente Lote em Linhas (Aba única)</option>
+                <option value="matrix">Somente Matriz 33×12</option>
+              </select>
+            </label>
           </div>
 
           <div className="flex items-center gap-2">
@@ -458,7 +492,7 @@ export function ImportSpreadsheetView({
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">
                 Selecionadas: <strong className="font-mono text-emerald-800">{selectedRows.length}</strong>
-                {' '}({updateSummary.creates} nova(s), {updateSummary.updates} atualização(ões))
+                {' '}em <strong className="font-mono text-slate-900">{updateSummary.unitCount}</strong> unidade(s) ({updateSummary.creates} nova(s), {updateSummary.updates} atualização(ões))
               </span>
             </div>
 

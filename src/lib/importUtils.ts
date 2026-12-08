@@ -47,16 +47,16 @@ function normalizeText(value: unknown): string {
     .trim();
 }
 
-const UNIT_ALIASES: { unitId: OperationalUnitId; tokens: string[] }[] = [
-  { unitId: 'chapeco', tokens: ['chapeco', '2 bpma', 'matriz', '1 cia sede'] },
+const UNIT_SPECIFIC_ALIASES: { unitId: OperationalUnitId; tokens: string[] }[] = [
+  { unitId: 'sao_miguel_do_oeste', tokens: ['sao miguel do oeste', 'sao miguel', 's m oeste', 'sm oeste', 'smo'] },
+  { unitId: 'porto_uniao', tokens: ['porto uniao'] },
+  { unitId: 'chapeco', tokens: ['chapeco', 'sede 2 bpma', '1 cia sede'] },
   { unitId: 'concordia', tokens: ['concordia'] },
-  { unitId: 'sao_miguel_do_oeste', tokens: ['sao miguel do oeste', 'sao miguel', 's m oeste', 'smo'] },
   { unitId: 'lages', tokens: ['lages', '2 cia sede'] },
   { unitId: 'curitibanos', tokens: ['curitibanos'] },
   { unitId: 'joacaba', tokens: ['joacaba'] },
   { unitId: 'canoinhas', tokens: ['canoinhas', '3 cia sede'] },
   { unitId: 'cacador', tokens: ['cacador'] },
-  { unitId: 'porto_uniao', tokens: ['porto uniao'] },
 ];
 
 export function resolveOperationalUnitId(raw: unknown): OperationalUnitId | null {
@@ -69,12 +69,16 @@ export function resolveOperationalUnitId(raw: unknown): OperationalUnitId | null
     }
   }
 
-  for (const entry of UNIT_ALIASES) {
+  for (const entry of UNIT_SPECIFIC_ALIASES) {
     for (const token of entry.tokens) {
       if (norm === token || norm.includes(token)) {
         return entry.unitId;
       }
     }
+  }
+
+  if (norm === 'matriz' || norm.includes('unidade matriz')) {
+    return 'chapeco';
   }
 
   return null;
@@ -189,7 +193,7 @@ const NORMALIZED_INDICATOR_LABELS = INDICATORS.map((ind) => ({
 
 const LEGACY_INDICATOR_ALIASES: { key: IndicatorDefinition['key']; tokens: string[] }[] = [
   { key: 'ind_03', tokens: ['acoes preventivas', 'programacoes operacionais'] },
-  { key: 'ind_05', tokens: ['boa s convertido em nipa s', 'boas convertido em nipas', 'nipas s', 'nipas'] },
+  { key: 'ind_05', tokens: ['boa s convertido em nipa s', 'boas convertido em nipas', 'nipas s', 'nipas', 'nipa s'] },
   { key: 'ind_06', tokens: ['boa s convertidos em tc s', 'boas convertidos em tcs', 'termos circunstanciados'] },
   { key: 'ind_33', tokens: ['bo boletins de ocorrencias', 'boletins de ocorrencias', 'boletim de ocorrencia'] },
   {
@@ -271,16 +275,16 @@ function isIgnoredSheetName(name: string): boolean {
 function parseBatchSheet(params: {
   sheetName: string;
   matrix: unknown[][];
-  defaultUnitId: OperationalUnitId;
+  defaultUnitId: OperationalUnitId | null;
   defaultYear: number;
 }): ParsedImportRow[] {
   const { sheetName, matrix, defaultUnitId, defaultYear } = params;
 
-  // Locate header row among first 8 rows
+  // Locate header row among first 15 rows
   let headerRowIdx = -1;
   let bestIndicatorCols = 0;
 
-  for (let r = 0; r < Math.min(8, matrix.length); r++) {
+  for (let r = 0; r < Math.min(15, matrix.length); r++) {
     const row = matrix[r] ?? [];
     let indCount = 0;
     let bareIndCount = 0;
@@ -324,7 +328,17 @@ function parseBatchSheet(params: {
       indicatorCols.push({ colIdx: idx, def: indDef });
       return;
     }
-    if (unitCol === -1 && (norm === 'unidade' || norm.includes('unidade operacional') || norm === 'om' || norm === 'pelotao')) {
+    if (
+      unitCol === -1 &&
+      (norm === 'unidade' ||
+        norm.startsWith('unidade ') ||
+        norm.includes('unidade operacional') ||
+        norm === 'opm' ||
+        norm === 'om' ||
+        norm === 'pelotao' ||
+        norm === 'grupamento' ||
+        norm === 'subunidade')
+    ) {
       unitCol = idx;
     } else if (competenceCol === -1 && (norm === 'competencia' || norm === 'mes ano' || norm === 'mes/ano')) {
       competenceCol = idx;
@@ -366,6 +380,9 @@ function parseBatchSheet(params: {
         }
       }
     }
+    if (!unitId && errors.length === 0) {
+      errors.push('Unidade não identificada na linha (informe a unidade ou selecione uma unidade padrão)');
+    }
 
     let year: number | null = sheetYearFallback;
     let month: number | null = null;
@@ -401,7 +418,7 @@ function parseBatchSheet(params: {
 
     const statusOverride = statusCol !== -1 ? resolveStatusOverride(row[statusCol]) : null;
     const notes = notesCol !== -1 ? String(row[notesCol] ?? '').trim().slice(0, 1000) : '';
-    const unitName = unitId ? getOperationalUnitById(unitId)?.name ?? unitId : 'Inválida';
+    const unitName = unitId ? getOperationalUnitById(unitId)?.name ?? unitId : 'Não identificada';
 
     parsed.push({
       rowKey: `${sheetName}_r${r + 1}_${unitId ?? 'invalid'}_${year ?? 0}_${month ?? 0}`,
@@ -426,16 +443,18 @@ function parseBatchSheet(params: {
 function parseMatrixSheet(params: {
   sheetName: string;
   matrix: unknown[][];
-  defaultUnitId: OperationalUnitId;
+  defaultUnitId: OperationalUnitId | null;
   defaultYear: number;
 }): ParsedImportRow[] {
   const { sheetName, matrix, defaultUnitId, defaultYear } = params;
 
-  // Look for a header row containing >= 3 month columns (Jan, Fev, Mar, ...)
-  let headerRowIdx = -1;
-  let monthColumns: { colIdx: number; month: number }[] = [];
+  // Locate ALL header rows containing >= 3 month columns (supports single matrix OR 9 stacked matrices in one sheet)
+  const headerBlocks: {
+    headerRowIdx: number;
+    monthColumns: { colIdx: number; month: number }[];
+  }[] = [];
 
-  for (let r = 0; r < Math.min(10, matrix.length); r++) {
+  for (let r = 0; r < matrix.length; r++) {
     const row = matrix[r] ?? [];
     const foundMonths: { colIdx: number; month: number }[] = [];
     const seenMonths = new Set<number>();
@@ -449,97 +468,178 @@ function parseMatrixSheet(params: {
     });
 
     if (foundMonths.length >= 3) {
-      headerRowIdx = r;
-      monthColumns = foundMonths.sort((a, b) => a.month - b.month);
-      break;
+      headerBlocks.push({
+        headerRowIdx: r,
+        monthColumns: foundMonths.sort((a, b) => a.month - b.month),
+      });
     }
   }
 
-  if (headerRowIdx === -1) return [];
+  if (headerBlocks.length === 0) return [];
 
-  // Infer unit and year from sheet name or cells above headerRowIdx
-  let detectedUnitId: OperationalUnitId | null = resolveOperationalUnitId(sheetName);
-  let detectedYear: number | null = resolveYearNumber(sheetName);
-
-  for (let r = 0; r <= headerRowIdx; r++) {
-    for (const cell of matrix[r] ?? []) {
-      if (!detectedYear) {
-        const y = resolveYearNumber(cell);
-        if (y) detectedYear = y;
-      }
-      if (!detectedUnitId) {
-        const u = resolveOperationalUnitId(cell);
-        if (u) detectedUnitId = u;
-      }
-    }
-  }
-
-  const finalUnitId = detectedUnitId ?? defaultUnitId;
-  const finalYear = detectedYear ?? defaultYear;
-  const unitName = getOperationalUnitById(finalUnitId)?.name ?? finalUnitId;
-
-  // Identify indicator rows below headerRowIdx
-  const minMonthCol = Math.min(...monthColumns.map((mc) => mc.colIdx));
-  const indicatorRows: { rowIdx: number; def: IndicatorDefinition }[] = [];
-  const seenKeys = new Set<string>();
-
-  for (let r = headerRowIdx + 1; r < matrix.length; r++) {
-    const row = matrix[r] ?? [];
-    let matchedDef: IndicatorDefinition | null = null;
-
-    // Prefer descriptive label columns (or combined cells) before bare code numbers
-    const combined = `${String(row[0] ?? '').trim()} ${String(row[1] ?? '').trim()} ${String(row[2] ?? '').trim()}`.trim();
-    if (combined) {
-      matchedDef = matchIndicatorDefinition(combined, false);
-    }
-    if (!matchedDef) {
-      for (let c = 0; c < Math.max(1, minMonthCol); c++) {
-        matchedDef = matchIndicatorDefinition(row[c], true);
-        if (matchedDef) break;
-      }
-    }
-
-    if (matchedDef && !seenKeys.has(matchedDef.key)) {
-      seenKeys.add(matchedDef.key);
-      indicatorRows.push({ rowIdx: r, def: matchedDef });
-    }
-  }
-
-  if (indicatorRows.length < 3) return [];
-
+  const sheetUnitFallback = resolveOperationalUnitId(sheetName);
+  const sheetYearFallback = resolveYearNumber(sheetName);
   const parsed: ParsedImportRow[] = [];
 
-  for (const { colIdx, month } of monthColumns) {
-    const indicators = createEmptyIndicatorMap();
-    let populatedCount = 0;
-    let nonZeroCount = 0;
+  for (let bIdx = 0; bIdx < headerBlocks.length; bIdx++) {
+    const { headerRowIdx, monthColumns } = headerBlocks[bIdx];
+    const nextHeaderRowIdx = headerBlocks[bIdx + 1]?.headerRowIdx ?? matrix.length;
+    const minMonthCol = Math.min(...monthColumns.map((mc) => mc.colIdx));
 
-    for (const { rowIdx, def } of indicatorRows) {
-      const cell = matrix[rowIdx]?.[colIdx];
-      const { value, hasValue } = parseNumericCell(cell, def.isDecimal);
-      indicators[def.key] = value;
-      if (hasValue) populatedCount++;
-      if (value > 0) nonZeroCount++;
+    // Check if there is an explicit "Unidade" column before the month columns
+    const headerRow = matrix[headerRowIdx] ?? [];
+    let unitColIdx = -1;
+    for (let c = 0; c < minMonthCol; c++) {
+      const norm = normalizeText(headerRow[c]);
+      if (
+        norm === 'unidade' ||
+        norm.startsWith('unidade ') ||
+        norm === 'opm' ||
+        norm === 'om' ||
+        norm === 'pelotao'
+      ) {
+        unitColIdx = c;
+        break;
+      }
     }
 
-    // In 32x12 matrix sheets, skip completely blank month columns (e.g. future months)
-    if (populatedCount === 0) continue;
+    // Look in the immediate preamble rows before this block for unit and year
+    const preambleStart = bIdx === 0 ? 0 : Math.max(headerBlocks[bIdx - 1].headerRowIdx + 1, headerRowIdx - 4);
+    let blockUnitId: OperationalUnitId | null = null;
+    let blockYear: number | null = null;
 
-    parsed.push({
-      rowKey: `${sheetName}_m${month}_${finalUnitId}_${finalYear}`,
-      sourceLabel: `${sheetName} · Coluna ${MONTHS_PT[month - 1]?.short ?? month}`,
-      layout: 'matrix',
-      unitId: finalUnitId,
-      unitLabel: unitName,
-      year: finalYear,
-      month,
-      statusOverride: null,
-      notes: '',
-      indicators,
-      matchedIndicatorCount: indicatorRows.length,
-      nonZeroCount,
-      errors: [],
-    });
+    // Scan closest preamble rows first (bottom-up from headerRowIdx)
+    for (let r = headerRowIdx; r >= preambleStart; r--) {
+      for (const cell of matrix[r] ?? []) {
+        if (!blockYear) {
+          const y = resolveYearNumber(cell);
+          if (y) blockYear = y;
+        }
+        if (!blockUnitId) {
+          const u = resolveOperationalUnitId(cell);
+          if (u) blockUnitId = u;
+        }
+      }
+      if (blockUnitId && blockYear) break;
+    }
+
+    const fallbackUnitId = blockUnitId ?? sheetUnitFallback ?? defaultUnitId;
+    const finalYear = blockYear ?? sheetYearFallback ?? defaultYear;
+
+    // Collect indicator rows belonging to this block (stop before nextHeaderRowIdx preamble)
+    const rowEndLimit = bIdx + 1 < headerBlocks.length ? Math.max(headerRowIdx + 1, nextHeaderRowIdx - 2) : matrix.length;
+    const unitGroups = new Map<
+      string,
+      {
+        unitId: OperationalUnitId | null;
+        rows: { rowIdx: number; def: IndicatorDefinition }[];
+        seenKeys: Set<string>;
+      }
+    >();
+
+    for (let r = headerRowIdx + 1; r < rowEndLimit; r++) {
+      const row = matrix[r] ?? [];
+      let rowUnitId: OperationalUnitId | null = fallbackUnitId;
+      let rawRowUnitError = '';
+
+      if (unitColIdx !== -1 && String(row[unitColIdx] ?? '').trim() !== '') {
+        const parsedU = resolveOperationalUnitId(row[unitColIdx]);
+        if (parsedU) {
+          rowUnitId = parsedU;
+        } else {
+          rawRowUnitError = String(row[unitColIdx]);
+        }
+      }
+
+      let matchedDef: IndicatorDefinition | null = null;
+      // Prefer descriptive label columns (skipping unitColIdx if present) before bare code numbers
+      const labelParts: string[] = [];
+      for (let c = 0; c < Math.max(1, minMonthCol); c++) {
+        if (c === unitColIdx) continue;
+        const txt = String(row[c] ?? '').trim();
+        if (txt) labelParts.push(txt);
+      }
+      const combined = labelParts.join(' ').trim();
+      if (combined) {
+        matchedDef = matchIndicatorDefinition(combined, false);
+      }
+      if (!matchedDef) {
+        for (let c = 0; c < Math.max(1, minMonthCol); c++) {
+          if (c === unitColIdx) continue;
+          matchedDef = matchIndicatorDefinition(row[c], true);
+          if (matchedDef) break;
+        }
+      }
+
+      if (matchedDef) {
+        const groupKey = rawRowUnitError ? `invalid:${rawRowUnitError}` : rowUnitId ?? 'missing';
+        let grp = unitGroups.get(groupKey);
+        if (!grp) {
+          grp = { unitId: rawRowUnitError ? null : rowUnitId, rows: [], seenKeys: new Set() };
+          unitGroups.set(groupKey, grp);
+        }
+        if (!grp.seenKeys.has(matchedDef.key)) {
+          grp.seenKeys.add(matchedDef.key);
+          grp.rows.push({ rowIdx: r, def: matchedDef });
+        }
+      }
+    }
+
+    for (const [groupKey, grp] of unitGroups.entries()) {
+      if (grp.rows.length < 3) continue;
+
+      const resolvedUnitId = grp.unitId;
+      const unitName = resolvedUnitId
+        ? getOperationalUnitById(resolvedUnitId)?.name ?? resolvedUnitId
+        : groupKey.startsWith('invalid:')
+          ? groupKey.slice(8)
+          : 'Não identificada';
+
+      for (const { colIdx, month } of monthColumns) {
+        const indicators = createEmptyIndicatorMap();
+        let populatedCount = 0;
+        let nonZeroCount = 0;
+
+        for (const { rowIdx, def } of grp.rows) {
+          const cell = matrix[rowIdx]?.[colIdx];
+          const { value, hasValue } = parseNumericCell(cell, def.isDecimal);
+          indicators[def.key] = value;
+          if (hasValue) populatedCount++;
+          if (value > 0) nonZeroCount++;
+        }
+
+        // In 33x12 matrix sheets, skip completely blank month columns (e.g. future months)
+        if (populatedCount === 0) continue;
+
+        const rowErrors: string[] = [];
+        if (groupKey.startsWith('invalid:')) {
+          rowErrors.push(`Unidade não reconhecida: "${groupKey.slice(8)}"`);
+        } else if (!resolvedUnitId) {
+          rowErrors.push(
+            'Unidade não identificada na planilha (informe o nome da unidade na aba/cabeçalho ou selecione uma unidade padrão)',
+          );
+        }
+
+        parsed.push({
+          rowKey: `${sheetName}_b${bIdx}_m${month}_${resolvedUnitId ?? groupKey}_${finalYear}`,
+          sourceLabel:
+            headerBlocks.length > 1
+              ? `${sheetName} (Bloco ${bIdx + 1}) · ${MONTHS_PT[month - 1]?.short ?? month}`
+              : `${sheetName} · Coluna ${MONTHS_PT[month - 1]?.short ?? month}`,
+          layout: 'matrix',
+          unitId: resolvedUnitId,
+          unitLabel: unitName,
+          year: finalYear,
+          month,
+          statusOverride: null,
+          notes: '',
+          indicators,
+          matchedIndicatorCount: grp.rows.length,
+          nonZeroCount,
+          errors: rowErrors,
+        });
+      }
+    }
   }
 
   return parsed;
@@ -548,7 +648,7 @@ function parseMatrixSheet(params: {
 export function parseImportWorkbook(params: {
   buffer: ArrayBuffer;
   fileName: string;
-  defaultUnitId: OperationalUnitId;
+  defaultUnitId: OperationalUnitId | null;
   defaultYear: number;
   allowedYears: number[];
   allowedSections: IndicatorSection[];
@@ -635,65 +735,88 @@ export function buildReportKey(unitId: OperationalUnitId, year: number, month: n
   return buildReportId(unitId, year, month);
 }
 
+function buildMatrixSheetTitle(unitName: string): string {
+  const ascii = unitName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return `Matriz_${ascii}`.slice(0, 31);
+}
+
+export type ImportTemplateLayout = 'both' | 'batch' | 'matrix';
+
 export function downloadImportTemplateExcel(params: {
   unitIds: OperationalUnitId[];
   years: number[];
   allowedSections: IndicatorSection[];
+  layout?: ImportTemplateLayout;
 }): void {
-  const { unitIds, years, allowedSections } = params;
+  const { unitIds, years, allowedSections, layout = 'both' } = params;
   const targetYears = years.length > 0 ? years : [2026];
   const primaryYear = targetYears[targetYears.length - 1] ?? 2026;
   const wb = XLSX.utils.book_new();
   const allowedSet = new Set(allowedSections);
 
-  // Sheet 1: Matriz Anual 33x12 (prioritária para preenchimento por unidade)
-  const primaryUnit = getOperationalUnitById(unitIds[0] ?? 'chapeco');
-  const matrixAoA: (string | number)[][] = [
-    [`Unidade: ${primaryUnit?.name ?? 'Chapecó'}`, `Ano: ${primaryYear}`],
-    ['Código', 'Seção', 'Indicador', ...MONTHS_PT.map((m) => m.short)],
-  ];
-  for (const ind of INDICATORS) {
-    if (!allowedSet.has(ind.section)) continue;
-    matrixAoA.push([
-      ind.code,
-      ind.section,
-      ind.label,
-      ...MONTHS_PT.map(() => ''),
-    ]);
-  }
-  const wsMatrix = XLSX.utils.aoa_to_sheet(matrixAoA);
-  XLSX.utils.book_append_sheet(wb, wsMatrix, 'Modelo_Matriz_33x12');
-
-  // Sheet 2: Lote Mensal (uma linha por competência)
-  const batchRows: Record<string, string | number>[] = [];
-  for (const year of targetYears) {
+  if (layout === 'both' || layout === 'matrix') {
+    // Sheet(s) 33x12: one matrix sheet per selected unit
     for (const unitId of unitIds) {
       const unitInfo = getOperationalUnitById(unitId);
-      for (const m of MONTHS_PT) {
-        const row: Record<string, string | number> = {
-          Unidade: unitInfo?.name ?? unitId,
-          Ano: year,
-          Mês: `${String(m.value).padStart(2, '0')} - ${m.label}`,
-          Situação: 'Consolidado',
-          Observações: '',
-        };
-        for (const ind of INDICATORS) {
-          if (allowedSet.has(ind.section)) {
-            row[`${ind.code} - ${ind.section} - ${ind.label}`] = '';
-          }
-        }
-        batchRows.push(row);
+      const matrixAoA: (string | number)[][] = [
+        [`Unidade: ${unitInfo?.name ?? unitId}`, `Ano: ${primaryYear}`],
+        ['Código', 'Seção', 'Indicador', ...MONTHS_PT.map((m) => m.short)],
+      ];
+      for (const ind of INDICATORS) {
+        if (!allowedSet.has(ind.section)) continue;
+        matrixAoA.push([
+          ind.code,
+          ind.section,
+          ind.label,
+          ...MONTHS_PT.map(() => ''),
+        ]);
       }
+      const wsMatrix = XLSX.utils.aoa_to_sheet(matrixAoA);
+      const sheetTitle =
+        unitIds.length === 1
+          ? 'Modelo_Matriz_33x12'
+          : buildMatrixSheetTitle(unitInfo?.shortName ?? unitInfo?.name ?? unitId);
+      XLSX.utils.book_append_sheet(wb, wsMatrix, sheetTitle);
     }
   }
-  const yearsLabel = targetYears.length === 1 ? String(targetYears[0]) : `${targetYears[0]}_${targetYears[targetYears.length - 1]}`;
-  const wsBatch = XLSX.utils.json_to_sheet(batchRows);
-  XLSX.utils.book_append_sheet(wb, wsBatch, `Dados_${yearsLabel}`.slice(0, 31));
 
-  // Sheet 3: Instruções
+  const yearsLabel = targetYears.length === 1 ? String(targetYears[0]) : `${targetYears[0]}_${targetYears[targetYears.length - 1]}`;
+
+  if (layout === 'both' || layout === 'batch') {
+    // Batch Sheet: Lote Mensal (uma linha por competência e unidade)
+    const batchRows: Record<string, string | number>[] = [];
+    for (const year of targetYears) {
+      for (const unitId of unitIds) {
+        const unitInfo = getOperationalUnitById(unitId);
+        for (const m of MONTHS_PT) {
+          const row: Record<string, string | number> = {
+            Unidade: unitInfo?.name ?? unitId,
+            Ano: year,
+            Mês: `${String(m.value).padStart(2, '0')} - ${m.label}`,
+            Situação: 'Consolidado',
+            Observações: '',
+          };
+          for (const ind of INDICATORS) {
+            if (allowedSet.has(ind.section)) {
+              row[`${ind.code} - ${ind.section} - ${ind.label}`] = '';
+            }
+          }
+          batchRows.push(row);
+        }
+      }
+    }
+    const wsBatch = XLSX.utils.json_to_sheet(batchRows);
+    XLSX.utils.book_append_sheet(wb, wsBatch, `Dados_${yearsLabel}`.slice(0, 31));
+  }
+
+  // Sheet final: Instruções
   const instructions = [
-    { Tópico: '1. Abas aceitas', Orientação: `Preencha a aba "Modelo_Matriz_33x12" (indicadores 01 a 33 nas linhas e meses Jan–Dez nas colunas para o ano ${primaryYear}) OU preencha a aba "Dados_${yearsLabel}" (uma linha por mês/ano). Meses deixados em branco são ignorados automaticamente.` },
-    { Tópico: '2. Identificação Unidade/Ano', Orientação: 'Na matriz 33×12, mantenha na primeira linha o nome da Unidade e o Ano (ex.: Unidade: Chapecó | Ano: 2026). Ao importar, você também pode confirmar a unidade padrão e o ano na tela.' },
+    { Tópico: '1. Abas aceitas', Orientação: `O sistema importa automaticamente tanto abas em Lote por Linhas ("Dados_${yearsLabel}" / "Lançamentos Mensais", uma linha por unidade/mês/ano) quanto abas Matriz 33×12 (indicadores 01 a 33 nas linhas e meses Jan–Dez nas colunas). Planilhas no formato anterior de 32 indicadores também são mapeadas automaticamente.` },
+    { Tópico: '2. Identificação Unidade/Ano', Orientação: 'No modo "Todas as 9 unidades (detectar na planilha)", o sistema identifica cada unidade pela coluna "Unidade" (no lote em linhas) ou pelo cabeçalho/nome da aba (na matriz 33×12).' },
     { Tópico: '3. Nomes de Unidade', Orientação: 'Unidades aceitas: Chapecó, Concórdia, São Miguel do Oeste, Lages, Curitibanos, Joaçaba, Canoinhas, Caçador, Porto União.' },
     { Tópico: '4. Decimais (Hectares)', Orientação: 'Indicadores 23, 24 e 25 (Áreas em hectare) aceitam casas decimais (ex.: 12,50 ou 12.50).' },
     { Tópico: '5. Permissões por Seção', Orientação: 'Operadores restritos a seções específicas importam apenas os indicadores das suas seções autorizadas, preservando as demais seções.' },
@@ -702,5 +825,6 @@ export function downloadImportTemplateExcel(params: {
   XLSX.utils.book_append_sheet(wb, wsHelp, 'Instrucoes');
 
   const unitSlug = unitIds.length === 1 ? unitIds[0] : 'todas_unidades';
-  XLSX.writeFile(wb, `SIGEA_Modelo_Importacao_${unitSlug}_${yearsLabel}.xlsx`);
+  const layoutSlug = layout === 'batch' ? 'Lote_' : layout === 'matrix' ? 'Matriz_' : '';
+  XLSX.writeFile(wb, `SIGEA_Modelo_Importacao_${layoutSlug}${unitSlug}_${yearsLabel}.xlsx`);
 }
