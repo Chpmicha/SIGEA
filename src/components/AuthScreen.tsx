@@ -576,7 +576,7 @@ export function AuthScreen({
             </div>
             <div className="flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span>Lançamento mensal isolado por unidade (P3) e visão hierárquica de comando (Matriz, 1ª, 2ª e 3ª CIAs).</span>
+              <span>Lançamento mensal isolado por unidade (responsáveis de seção) e visão hierárquica de comando (Matriz, 1ª, 2ª e 3ª CIAs).</span>
             </div>
           </div>
         </div>
