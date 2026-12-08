@@ -145,7 +145,7 @@
     },
     "MonthlyReport": {
       "title": "Relatório Mensal de Indicadores",
-      "description": "Consolidação mensal dos 32 indicadores (P3, FAUNA, SETEC, GEA, P1) por unidade operacional.",
+      "description": "Consolidação mensal dos 33 indicadores (P3, FAUNA, SETEC, GEA, P1) por unidade operacional.",
       "type": "object",
       "properties": {
         "reportId": {
@@ -220,7 +220,8 @@
             "ind_29": { "type": "number" },
             "ind_30": { "type": "number" },
             "ind_31": { "type": "number" },
-            "ind_32": { "type": "number" }
+            "ind_32": { "type": "number" },
+            "ind_33": { "type": "number" }
           }
         },
         "updatedByUid": {
@@ -321,7 +322,7 @@
     },
     "/monthlyReports/{reportId}": {
       "schema": { "$ref": "#/entities/MonthlyReport" },
-      "description": "Consolidações mensais dos 32 indicadores por unidade operacional."
+      "description": "Consolidações mensais dos 33 indicadores por unidade operacional."
     },
     "/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },

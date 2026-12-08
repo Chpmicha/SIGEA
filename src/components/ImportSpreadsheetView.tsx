@@ -261,7 +261,7 @@ export function ImportSpreadsheetView({
               Importação em Lote de Planilhas (2026 em diante)
             </h3>
             <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
-              Importe meses consolidados a partir de 2026 via Excel (.xlsx/.xls) ou CSV. O sistema reconhece automaticamente matrizes anuais 32×12 por unidade (indicadores 01 a 32 nas linhas e meses Jan a Dez nas colunas) e planilhas em linhas.
+              Importe meses consolidados a partir de 2026 via Excel (.xlsx/.xls) ou CSV. O sistema reconhece automaticamente matrizes anuais 33×12 por unidade (indicadores 01 a 33 nas linhas e meses Jan a Dez nas colunas) e planilhas em linhas.
             </p>
           </div>
 
@@ -329,7 +329,7 @@ export function ImportSpreadsheetView({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Ano Padrão (para matriz 32×12 sem aba com ano)
+              Ano Padrão (para matriz 33×12 sem aba com ano)
             </label>
             <select
               value={defaultYear}
@@ -501,9 +501,9 @@ export function ImportSpreadsheetView({
                   <th className="py-2.5 px-3">Competência</th>
                   <th className="py-2.5 px-3">Operação</th>
                   <th className="py-2.5 px-3 text-right">Ocorr. (01)</th>
-                  <th className="py-2.5 px-3 text-right">AIAs (14)</th>
-                  <th className="py-2.5 px-3 text-right">Palestras (27)</th>
-                  <th className="py-2.5 px-3 text-right">Efetivo (32)</th>
+                  <th className="py-2.5 px-3 text-right">AIAs (15)</th>
+                  <th className="py-2.5 px-3 text-right">Palestras (28)</th>
+                  <th className="py-2.5 px-3 text-right">Efetivo (33)</th>
                   <th className="py-2.5 px-4">Validação</th>
                 </tr>
               </thead>

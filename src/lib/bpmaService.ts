@@ -389,17 +389,22 @@ export async function saveMonthlyReport(params: {
 
       if (snap.exists()) {
         const currentData = snap.data() as MonthlyReport;
+        const hadInd33 = Object.prototype.hasOwnProperty.call(currentData.indicators ?? {}, 'ind_33');
         const mergedIndicators = sanitizeIndicators(currentData.indicators);
         for (const ind of INDICATORS) {
           if (allowedSectionSet.has(ind.section)) {
             mergedIndicators[ind.key] = cleanInputIndicators[ind.key];
           }
         }
+        const payloadIndicators: Partial<IndicatorMap> =
+          !hadInd33 && !allowedSectionSet.has('P3')
+            ? (({ ind_33: _omit, ...rest }) => rest)(mergedIndicators)
+            : mergedIndicators;
 
         tx.update(docRef, {
           status,
           notes: cleanNotes,
-          indicators: mergedIndicators,
+          indicators: payloadIndicators,
           updatedByUid: actor.uid,
           updatedByName: actorDisplay,
           updatedAt: serverTimestamp(),

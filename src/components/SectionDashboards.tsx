@@ -16,6 +16,7 @@ import type {
   MonthlyReport,
   OperationalUnitId,
 } from '../types/bpma';
+import { P3SpheresPanel } from './P3SpheresPanel';
 
 interface SectionDashboardsProps {
   section: IndicatorSection;
@@ -506,15 +507,16 @@ export function SectionDashboards({
     const ind04 = getTotal('ind_04');
     const ind05 = getTotal('ind_05');
     const ind06 = getTotal('ind_06');
+    const ind33 = getTotal('ind_33');
     const totalDemanda = ind01 + ind02;
 
     const p3TrendData = MONTHS_PT.map((m) => {
       const a01 = monthlySum(m.value, year, 'ind_01');
       const p02 = monthlySum(m.value, year, 'ind_02');
-      const prev03 = monthlySum(m.value, year, 'ind_03');
+      const prog03 = monthlySum(m.value, year, 'ind_03');
       return p3TrendMode === 'atend_vs_pend'
         ? { month: m.value, short: m.short, label: m.label, a: a01, b: p02 }
-        : { month: m.value, short: m.short, label: m.label, a: prev03, b: a01 };
+        : { month: m.value, short: m.short, label: m.label, a: prog03, b: a01 };
     });
 
     const compareIndDef = INDICATORS.find((i) => i.key === p3CompareKey) ?? sectionIndicators[0];
@@ -529,7 +531,7 @@ export function SectionDashboards({
           <div>
             <div className="text-sm font-semibold text-slate-900">{sectionMeta?.label}</div>
             <div className="text-xs text-slate-500">
-              Indicadores 01 a 06 · {periodLabel} · {periodFilteredReports.length} competência(s)
+              Indicadores 01 a 07 · {periodLabel} · {periodFilteredReports.length} competência(s)
             </div>
           </div>
           <div className="text-xs text-slate-600 font-mono tabular-nums">
@@ -537,54 +539,64 @@ export function SectionDashboards({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3.5 print-cols-6">
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">01 · Ocorrências Atendidas</div>
+            <div className="text-xs text-slate-500">01 · Ocorr. Atendidas</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind01, 'ind_01')}
             </div>
             <div className="mt-1 text-[11px] text-slate-500">
-              Taxa de resolução: <span className="font-mono">{pct(ind01, totalDemanda)}</span>
+              Resolução: <span className="font-mono">{pct(ind01, totalDemanda)}</span>
             </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">02 · Ocorrências Pendentes</div>
+            <div className="text-xs text-slate-500">02 · Ocorr. Pendentes</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-amber-700">
               {formatIndicatorValue(ind02, 'ind_02')}
             </div>
             <div className="mt-1 text-[11px] text-slate-500">
-              Último mês preenchido · não somado
+              Últ. mês · não somado
             </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">03 · Ações Preventivas</div>
+            <div className="text-xs text-slate-500">03 · Prog. Operacionais</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-emerald-800">
               {formatIndicatorValue(ind03, 'ind_03')}
             </div>
             <div className="mt-1 text-[11px] text-slate-500">
-              Razão prev./atend.: <span className="font-mono">{ratio(ind03, ind01)}x</span>
+              Soma à Esfera Preventiva
             </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">05 · NIPAs Lavradas</div>
+            <div className="text-xs text-slate-500">05 · BOA&apos;s → NIPA&apos;s</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind05, 'ind_05')}
             </div>
             <div className="mt-1 text-[11px] text-slate-500">
-              Notificações de irregularidade
+              Esfera Penal ({pct(ind05, ind01)})
             </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">06 · Termos Circunstanciados</div>
+            <div className="text-xs text-slate-500">06 · BOA&apos;s → TC&apos;s</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind06, 'ind_06')}
             </div>
             <div className="mt-1 text-[11px] text-slate-500">
-              Sobre atendidas: <span className="font-mono">{pct(ind06, ind01)}</span>
+              Esfera Penal ({pct(ind06, ind01)})
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg p-4">
+            <div className="text-xs text-slate-500">07 · BO - Boletins</div>
+            <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
+              {formatIndicatorValue(ind33, 'ind_33')}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-500">
+              Esfera Preventiva ({pct(ind33, ind01)})
             </div>
           </div>
 
@@ -597,16 +609,25 @@ export function SectionDashboards({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-break-inside-avoid">
+        <P3SpheresPanel
+          aggregatedRows={aggregatedRows}
+          activeUnits={activeUnits}
+          periodLabel={periodLabel}
+          hasMultipleCompanies={hasMultipleCompanies}
+          viewMode={viewMode}
+          companyFilter={companyFilter}
+        />
+
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-cols-2 print-break-inside-avoid">
           <DualSeriesChart
             title={`Evolução Mensal P3 (${year})`}
             subtitle={
               p3TrendMode === 'atend_vs_pend'
                 ? 'Ocorrências atendidas vs. saldo pendente absoluto por mês'
-                : 'Ações preventivas em comparação às ocorrências atendidas por mês'
+                : 'Programações operacionais em comparação às ocorrências atendidas por mês'
             }
             year={year}
-            seriesAName={p3TrendMode === 'atend_vs_pend' ? 'Atendidas (01)' : 'Preventivas (03)'}
+            seriesAName={p3TrendMode === 'atend_vs_pend' ? 'Atendidas (01)' : 'Prog. Operac. (03)'}
             seriesBName={p3TrendMode === 'atend_vs_pend' ? 'Pendentes (02)' : 'Atendidas (01)'}
             data={p3TrendData}
             controls={
@@ -631,14 +652,14 @@ export function SectionDashboards({
                       : 'text-slate-600'
                   }`}
                 >
-                  Prev. × Atend.
+                  Prog. × Atend.
                 </button>
               </div>
             }
             formatTooltip={(d) =>
               p3TrendMode === 'atend_vs_pend'
                 ? `${d.label}: ${d.a} atendidas · ${d.b ?? 0} pendentes (${pct(d.a, d.a + (d.b ?? 0))})`
-                : `${d.label}: ${d.a} preventivas · ${d.b ?? 0} atendidas`
+                : `${d.label}: ${d.a} programações operacionais · ${d.b ?? 0} atendidas`
             }
           />
 
@@ -730,7 +751,7 @@ export function SectionDashboards({
           <div>
             <div className="text-sm font-semibold text-slate-900">{sectionMeta?.label}</div>
             <div className="text-xs text-slate-500">
-              Indicadores 07 a 11 · {periodLabel} · {periodFilteredReports.length} competência(s)
+              Indicadores 08 a 12 · {periodLabel} · {periodFilteredReports.length} competência(s)
             </div>
           </div>
           <div className="text-xs text-slate-600 font-mono tabular-nums">
@@ -738,9 +759,9 @@ export function SectionDashboards({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 print-cols-6">
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">07+08 · Total Atendido</div>
+            <div className="text-xs text-slate-500">08+09 · Total Atendido</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {totalEntradas.toLocaleString('pt-BR')}
             </div>
@@ -748,7 +769,7 @@ export function SectionDashboards({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">07 · Entrega Voluntária</div>
+            <div className="text-xs text-slate-500">08 · Entrega Voluntária</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind07, 'ind_07')}
             </div>
@@ -758,7 +779,7 @@ export function SectionDashboards({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">08 · Animais Resgatados</div>
+            <div className="text-xs text-slate-500">09 · Animais Resgatados</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind08, 'ind_08')}
             </div>
@@ -768,7 +789,7 @@ export function SectionDashboards({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">09 · Animais Soltos</div>
+            <div className="text-xs text-slate-500">10 · Animais Soltos</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-emerald-800">
               {formatIndicatorValue(ind09, 'ind_09')}
             </div>
@@ -778,7 +799,7 @@ export function SectionDashboards({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">10 · Hospital Veterinário</div>
+            <div className="text-xs text-slate-500">11 · Hospital Veterinário</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind10, 'ind_10')}
             </div>
@@ -788,7 +809,7 @@ export function SectionDashboards({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">11 · Encaminhados CETAS</div>
+            <div className="text-xs text-slate-500">12 · Encaminhados CETAS</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind11, 'ind_11')}
             </div>
@@ -798,13 +819,13 @@ export function SectionDashboards({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-break-inside-avoid">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-cols-2 print-break-inside-avoid">
           <DualSeriesChart
             title={`Entradas e Solturas de Fauna (${year})`}
-            subtitle="Total recebido/resgatado (07+08) em comparação às solturas (09)"
+            subtitle="Total recebido/resgatado (08+09) em comparação às solturas (10)"
             year={year}
-            seriesAName="Entradas (07+08)"
-            seriesBName="Soltos (09)"
+            seriesAName="Entradas (08+09)"
+            seriesBName="Soltos (10)"
             data={faunaTrendData}
             formatTooltip={(d) =>
               `${d.label}: ${d.a} entradas · ${d.b ?? 0} soltos (${pct(d.b ?? 0, d.a)})`
@@ -888,7 +909,7 @@ export function SectionDashboards({
           title="Indicadores FAUNA por Unidade"
           rows={sectionRows}
           activeUnits={activeUnits}
-          extraUnitSummaryLabel="Total Entradas (07 + 08)"
+          extraUnitSummaryLabel="Total Entradas (08 + 09)"
           extraTotalValue={totalEntradas.toLocaleString('pt-BR')}
           computeExtraUnitValue={(uId) =>
             (getUnitVal('ind_07', uId) + getUnitVal('ind_08', uId)).toLocaleString('pt-BR')
@@ -943,7 +964,7 @@ export function SectionDashboards({
           <div>
             <div className="text-sm font-semibold text-slate-900">{sectionMeta?.label}</div>
             <div className="text-xs text-slate-500">
-              Indicadores 12 a 26 · {periodLabel} · {periodFilteredReports.length} competência(s)
+              Indicadores 13 a 27 · {periodLabel} · {periodFilteredReports.length} competência(s)
             </div>
           </div>
           <div className="text-xs text-slate-600 font-mono tabular-nums">
@@ -951,9 +972,9 @@ export function SectionDashboards({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 print-cols-6">
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">14 · AIAs Lavrados</div>
+            <div className="text-xs text-slate-500">15 · AIAs Lavrados</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind14, 'ind_14')}
             </div>
@@ -961,58 +982,58 @@ export function SectionDashboards({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">12 · Animais Apreendidos</div>
+            <div className="text-xs text-slate-500">13 · Animais Apreendidos</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind12, 'ind_12')}
             </div>
             <div className="mt-1 text-[11px] text-slate-500">
-              Fiel depositário (13): <span className="font-mono">{formatIndicatorValue(ind13, 'ind_13')}</span>
+              Fiel depositário (14): <span className="font-mono">{formatIndicatorValue(ind13, 'ind_13')}</span>
             </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">18 · Audiências Realizadas</div>
+            <div className="text-xs text-slate-500">19 · Audiências Realizadas</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-emerald-800">
               {formatIndicatorValue(ind18, 'ind_18')}
             </div>
             <div className="mt-1 text-[11px] text-slate-500">
-              Com acordo (19): <span className="font-mono">{pct(ind19, ind18)}</span>
+              Com acordo (20): <span className="font-mono">{pct(ind19, ind18)}</span>
             </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">15 · Termos Firmados</div>
+            <div className="text-xs text-slate-500">16 · Termos Firmados</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind15, 'ind_15')}
             </div>
             <div className="mt-1 text-[11px] text-slate-500">
-              Andam. (16): <span className="font-mono">{ind16}</span> · Final. (17): <span className="font-mono">{ind17}</span>
+              Andam. (17): <span className="font-mono">{ind16}</span> · Final. (18): <span className="font-mono">{ind17}</span>
             </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">25+26 · Decisões</div>
+            <div className="text-xs text-slate-500">26+27 · Decisões</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {totalDecisoes.toLocaleString('pt-BR')}
             </div>
             <div className="mt-1 text-[11px] text-slate-500">
-              Penal. (25): <span className="font-mono">{ind25}</span> · Interloc. (26): <span className="font-mono">{ind26}</span>
+              Penal. (26): <span className="font-mono">{ind25}</span> · Interloc. (27): <span className="font-mono">{ind26}</span>
             </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">22 · Área Degradada (ha)</div>
+            <div className="text-xs text-slate-500">23 · Área Degradada (ha)</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind22, 'ind_22')}
             </div>
             <div className="mt-1 text-[11px] text-slate-500">
-              Recup. (23): <span className="font-mono">{formatIndicatorValue(ind23, 'ind_23')} ha</span>
+              Recup. (24): <span className="font-mono">{formatIndicatorValue(ind23, 'ind_23')} ha</span>
             </div>
           </div>
         </div>
 
         {/* Conciliação + Balanço de Áreas Ambientais */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-break-inside-avoid">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-cols-2 print-break-inside-avoid">
           <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
@@ -1046,21 +1067,21 @@ export function SectionDashboards({
               </div>
               <div className="grid grid-cols-3 gap-3 pt-1 text-xs">
                 <div className="border border-slate-200 rounded-md p-2.5">
-                  <div className="text-[11px] text-slate-500">19 · Com Acordo</div>
+                  <div className="text-[11px] text-slate-500">20 · Com Acordo</div>
                   <div className="font-mono tabular-nums font-bold text-emerald-800 text-base mt-0.5">
                     {ind19.toLocaleString('pt-BR')}
                   </div>
                   <div className="text-[11px] text-slate-500 font-mono">{pct(ind19, ind18)} das realizadas</div>
                 </div>
                 <div className="border border-slate-200 rounded-md p-2.5">
-                  <div className="text-[11px] text-slate-500">20 · Sem Acordo</div>
+                  <div className="text-[11px] text-slate-500">21 · Sem Acordo</div>
                   <div className="font-mono tabular-nums font-bold text-amber-700 text-base mt-0.5">
                     {ind20.toLocaleString('pt-BR')}
                   </div>
                   <div className="text-[11px] text-slate-500 font-mono">{pct(ind20, ind18)} das realizadas</div>
                 </div>
                 <div className="border border-slate-200 rounded-md p-2.5">
-                  <div className="text-[11px] text-slate-500">21 · Não Realizadas</div>
+                  <div className="text-[11px] text-slate-500">22 · Não Realizadas</div>
                   <div className="font-mono tabular-nums font-bold text-slate-700 text-base mt-0.5">
                     {ind21.toLocaleString('pt-BR')}
                   </div>
@@ -1071,19 +1092,19 @@ export function SectionDashboards({
 
             <div className="border-t border-slate-100 pt-3 grid grid-cols-3 gap-3 text-xs">
               <div>
-                <div className="text-[11px] text-slate-500">15 · Termos Firmados</div>
+                <div className="text-[11px] text-slate-500">16 · Termos Firmados</div>
                 <div className="font-mono tabular-nums font-semibold text-slate-900 text-sm mt-0.5">
                   {ind15.toLocaleString('pt-BR')}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-slate-500">16 · Em Andamento</div>
+                <div className="text-[11px] text-slate-500">17 · Em Andamento</div>
                 <div className="font-mono tabular-nums font-semibold text-slate-900 text-sm mt-0.5">
                   {ind16.toLocaleString('pt-BR')}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-slate-500">17 · Finalizados</div>
+                <div className="text-[11px] text-slate-500">18 · Finalizados</div>
                 <div className="font-mono tabular-nums font-semibold text-emerald-800 text-sm mt-0.5">
                   {ind17.toLocaleString('pt-BR')}
                 </div>
@@ -1110,19 +1131,19 @@ export function SectionDashboards({
               const maxHa = Math.max(1, ind22, ind23, ind24);
               const bars = [
                 {
-                  label: '22 · Área Degradada',
+                  label: '23 · Área Degradada',
                   val: ind22,
                   color: 'bg-slate-700',
                   text: formatIndicatorValue(ind22, 'ind_22'),
                 },
                 {
-                  label: '23 · Área Recuperada',
+                  label: '24 · Área Recuperada',
                   val: ind23,
                   color: 'bg-emerald-700',
                   text: formatIndicatorValue(ind23, 'ind_23'),
                 },
                 {
-                  label: '24 · Em Processo de Recuperação',
+                  label: '25 · Em Processo de Recuperação',
                   val: ind24,
                   color: 'bg-emerald-500',
                   text: formatIndicatorValue(ind24, 'ind_24'),
@@ -1151,14 +1172,14 @@ export function SectionDashboards({
             })()}
 
             <div className="border-t border-slate-100 pt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-              <span>25 · Decisões Adm. de Penalidade: <strong className="font-mono text-slate-900">{ind25}</strong></span>
-              <span>26 · Decisões Interlocutórias: <strong className="font-mono text-slate-900">{ind26}</strong></span>
+              <span>26 · Decisões Adm. de Penalidade: <strong className="font-mono text-slate-900">{ind25}</strong></span>
+              <span>27 · Decisões Interlocutórias: <strong className="font-mono text-slate-900">{ind26}</strong></span>
             </div>
           </div>
         </div>
 
         {/* Gráficos SETEC */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-break-inside-avoid">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-cols-2 print-break-inside-avoid">
           <DualSeriesChart
             title={`Evolução Mensal SETEC (${year} vs ${year - 1})`}
             subtitle={setecTrendDef.label}
@@ -1215,7 +1236,7 @@ export function SectionDashboards({
           title="Indicadores SETEC por Unidade"
           rows={sectionRows}
           activeUnits={activeUnits}
-          extraUnitSummaryLabel="Taxa de Acordo em Audiências (19 ÷ 18)"
+          extraUnitSummaryLabel="Taxa de Acordo em Audiências (20 ÷ 19)"
           extraTotalValue={pct(ind19, ind18)}
           computeExtraUnitValue={(uId) => pct(getUnitVal('ind_19', uId), getUnitVal('ind_18', uId))}
         />
@@ -1283,7 +1304,7 @@ export function SectionDashboards({
           <div>
             <div className="text-sm font-semibold text-slate-900">{sectionMeta?.label}</div>
             <div className="text-xs text-slate-500">
-              Indicadores 27 a 31 · {periodLabel} · {periodFilteredReports.length} competência(s)
+              Indicadores 28 a 32 · {periodLabel} · {periodFilteredReports.length} competência(s)
             </div>
           </div>
           <div className="text-xs text-slate-600 font-mono tabular-nums">
@@ -1291,9 +1312,9 @@ export function SectionDashboards({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 print-cols-6">
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">27 · Palestras Realizadas</div>
+            <div className="text-xs text-slate-500">28 · Palestras Realizadas</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind27, 'ind_27')}
             </div>
@@ -1303,7 +1324,7 @@ export function SectionDashboards({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">28 · Pessoas Atendidas</div>
+            <div className="text-xs text-slate-500">29 · Pessoas Atendidas</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-emerald-800">
               {formatIndicatorValue(ind28, 'ind_28')}
             </div>
@@ -1311,7 +1332,7 @@ export function SectionDashboards({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">29–31 · Total PROA</div>
+            <div className="text-xs text-slate-500">30–32 · Total PROA</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {totalProa.toLocaleString('pt-BR')}
             </div>
@@ -1319,7 +1340,7 @@ export function SectionDashboards({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">29 · PROA Kids</div>
+            <div className="text-xs text-slate-500">30 · PROA Kids</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind29, 'ind_29')}
             </div>
@@ -1329,7 +1350,7 @@ export function SectionDashboards({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">30 · PROA Adolescentes</div>
+            <div className="text-xs text-slate-500">31 · PROA Adolescentes</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind30, 'ind_30')}
             </div>
@@ -1339,7 +1360,7 @@ export function SectionDashboards({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <div className="text-xs text-slate-500">31 · PROA Comunidade</div>
+            <div className="text-xs text-slate-500">32 · PROA Comunidade</div>
             <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
               {formatIndicatorValue(ind31, 'ind_31')}
             </div>
@@ -1349,7 +1370,7 @@ export function SectionDashboards({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-break-inside-avoid">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-cols-2 print-break-inside-avoid">
           <DualSeriesChart
             title={`Evolução Mensal GEA (${year} vs ${year - 1})`}
             subtitle={geaTrendDef.label}
@@ -1454,7 +1475,7 @@ export function SectionDashboards({
           title="Indicadores GEA por Unidade"
           rows={sectionRows}
           activeUnits={activeUnits}
-          extraUnitSummaryLabel="Média de Pessoas por Palestra (28 ÷ 27)"
+          extraUnitSummaryLabel="Média de Pessoas por Palestra (29 ÷ 28)"
           extraTotalValue={ratio(ind28, ind27)}
           computeExtraUnitValue={(uId) => ratio(getUnitVal('ind_28', uId), getUnitVal('ind_27', uId))}
         />
@@ -1533,7 +1554,7 @@ export function SectionDashboards({
         <div>
           <div className="text-sm font-semibold text-slate-900">{sectionMeta?.label}</div>
           <div className="text-xs text-slate-500">
-            Indicador 32 (valor absoluto mensal · não somado no ano) · {periodLabel}
+            Indicador 33 (valor absoluto mensal · não somado no ano) · {periodLabel}
           </div>
         </div>
         <div className="text-xs text-slate-600 font-mono tabular-nums">
@@ -1541,9 +1562,9 @@ export function SectionDashboards({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 print-cols-6">
         <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs text-slate-500">32 · Efetivo Total Atual</div>
+          <div className="text-xs text-slate-500">33 · Efetivo Total Atual</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-emerald-800">
             {formatIndicatorValue(efetivoTotal, 'ind_32')}
           </div>
@@ -1586,15 +1607,15 @@ export function SectionDashboards({
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
             {ratio(ocorrenciasTotal, efetivoTotal)}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Ind. 01 ÷ Efetivo (32)</div>
+          <div className="mt-1 text-[11px] text-slate-500">Ind. 01 ÷ Efetivo (33)</div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs text-slate-500">Preventivas / Policial</div>
+          <div className="text-xs text-slate-500">Prog. Operac. / Policial</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
             {ratio(preventivasTotal, efetivoTotal)}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Ind. 03 ÷ Efetivo (32)</div>
+          <div className="mt-1 text-[11px] text-slate-500">Ind. 03 ÷ Efetivo (33)</div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4">
@@ -1602,11 +1623,11 @@ export function SectionDashboards({
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
             {ratio(aiasTotal, efetivoTotal)}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Ind. 14 ÷ Efetivo (32)</div>
+          <div className="mt-1 text-[11px] text-slate-500">Ind. 15 ÷ Efetivo (33)</div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-break-inside-avoid">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-cols-2 print-break-inside-avoid">
         <DualSeriesChart
           title={`Efetivo Absoluto Mês a Mês (${year} vs ${year - 1})`}
           subtitle="Quantidade absoluta existente em cada mês (não acumulado)"
@@ -1624,12 +1645,12 @@ export function SectionDashboards({
         <ComparisonBarsCard
           title={
             p1CompareMetric === 'efetivo'
-              ? 'Distribuição Atual do Efetivo (32)'
+              ? 'Distribuição Atual do Efetivo (33)'
               : p1CompareMetric === 'ocorr'
-                ? 'Ocorrências Atendidas por Policial (01 ÷ 32)'
+                ? 'Ocorrências Atendidas por Policial (01 ÷ 33)'
                 : p1CompareMetric === 'prev'
-                  ? 'Ações Preventivas por Policial (03 ÷ 32)'
-                  : 'AIAs Lavrados por Policial (14 ÷ 32)'
+                  ? 'Programações Operacionais por Policial (03 ÷ 33)'
+                  : 'AIAs Lavrados por Policial (15 ÷ 33)'
           }
           subtitle={`${periodLabel} · Efetivo na última competência preenchida`}
           items={p1CompanyOrUnitItems}
@@ -1644,9 +1665,9 @@ export function SectionDashboards({
               }
               className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-700"
             >
-              <option value="efetivo">32 · Efetivo Atual</option>
+              <option value="efetivo">33 · Efetivo Atual</option>
               <option value="ocorr">Ocorrências / Policial</option>
-              <option value="prev">Preventivas / Policial</option>
+              <option value="prev">Prog. Operacionais / Policial</option>
               <option value="aia">AIAs / Policial</option>
             </select>
           }
@@ -1669,14 +1690,14 @@ export function SectionDashboards({
                 <th className="py-2.5 px-4">Unidade</th>
                 <th className="py-2.5 px-3">Companhia</th>
                 <th className="py-2.5 px-3 text-right bg-emerald-50/70 text-emerald-950 whitespace-nowrap">
-                  Efetivo Atual (32)
+                  Efetivo Atual (33)
                 </th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">% do Efetivo</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">Ocorrências (01)</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">Ocorr./PM</th>
-                <th className="py-2.5 px-3 text-right whitespace-nowrap">Preventivas (03)</th>
-                <th className="py-2.5 px-3 text-right whitespace-nowrap">Prev./PM</th>
-                <th className="py-2.5 px-3 text-right whitespace-nowrap">AIAs (14)</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Prog. Operac. (03)</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Prog./PM</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">AIAs (15)</th>
                 <th className="py-2.5 px-4 text-right whitespace-nowrap">AIAs/PM</th>
               </tr>
             </thead>

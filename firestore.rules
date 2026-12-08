@@ -117,7 +117,8 @@ service cloud.firestore {
     function isValidP3Indicators(m) {
       return isNonNegNumber(m.ind_01) && isNonNegNumber(m.ind_02) &&
              isNonNegNumber(m.ind_03) && isNonNegNumber(m.ind_04) &&
-             isNonNegNumber(m.ind_05) && isNonNegNumber(m.ind_06);
+             isNonNegNumber(m.ind_05) && isNonNegNumber(m.ind_06) &&
+             (!m.keys().hasAny(['ind_33']) || isNonNegNumber(m.ind_33));
     }
 
     function isValidFaunaIndicators(m) {
@@ -148,14 +149,23 @@ service cloud.firestore {
 
     function isValidIndicatorsMap(m) {
       return m is map &&
-        m.size() == 32 &&
-        m.keys().hasOnly([
+        m.size() >= 32 &&
+        m.size() <= 33 &&
+        m.keys().hasAll([
           'ind_01', 'ind_02', 'ind_03', 'ind_04', 'ind_05', 'ind_06',
           'ind_07', 'ind_08', 'ind_09', 'ind_10', 'ind_11', 'ind_12',
           'ind_13', 'ind_14', 'ind_15', 'ind_16', 'ind_17', 'ind_18',
           'ind_19', 'ind_20', 'ind_21', 'ind_22', 'ind_23', 'ind_24',
           'ind_25', 'ind_26', 'ind_27', 'ind_28', 'ind_29', 'ind_30',
           'ind_31', 'ind_32'
+        ]) &&
+        m.keys().hasOnly([
+          'ind_01', 'ind_02', 'ind_03', 'ind_04', 'ind_05', 'ind_06',
+          'ind_07', 'ind_08', 'ind_09', 'ind_10', 'ind_11', 'ind_12',
+          'ind_13', 'ind_14', 'ind_15', 'ind_16', 'ind_17', 'ind_18',
+          'ind_19', 'ind_20', 'ind_21', 'ind_22', 'ind_23', 'ind_24',
+          'ind_25', 'ind_26', 'ind_27', 'ind_28', 'ind_29', 'ind_30',
+          'ind_31', 'ind_32', 'ind_33'
         ]) &&
         isValidP3Indicators(m) &&
         isValidFaunaIndicators(m) &&
@@ -175,7 +185,8 @@ service cloud.firestore {
 
     function p3Zero(m) {
       return m.ind_01 == 0 && m.ind_02 == 0 && m.ind_03 == 0 &&
-             m.ind_04 == 0 && m.ind_05 == 0 && m.ind_06 == 0;
+             m.ind_04 == 0 && m.ind_05 == 0 && m.ind_06 == 0 &&
+             (!m.keys().hasAny(['ind_33']) || m.ind_33 == 0);
     }
 
     function faunaZero(m) {
@@ -209,7 +220,7 @@ service cloud.firestore {
     }
 
     function canUpdateWithChanged(secs, changed) {
-      return ('P3' in secs || !changed.hasAny(['ind_01', 'ind_02', 'ind_03', 'ind_04', 'ind_05', 'ind_06'])) &&
+      return ('P3' in secs || !changed.hasAny(['ind_01', 'ind_02', 'ind_03', 'ind_04', 'ind_05', 'ind_06', 'ind_33'])) &&
              ('FAUNA' in secs || !changed.hasAny(['ind_07', 'ind_08', 'ind_09', 'ind_10', 'ind_11'])) &&
              ('SETEC' in secs || !changed.hasAny([
                'ind_12', 'ind_13', 'ind_14', 'ind_15', 'ind_16',

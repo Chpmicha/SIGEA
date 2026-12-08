@@ -43,7 +43,7 @@ export type IndicatorKey =
   | 'ind_13' | 'ind_14' | 'ind_15' | 'ind_16' | 'ind_17' | 'ind_18'
   | 'ind_19' | 'ind_20' | 'ind_21' | 'ind_22' | 'ind_23' | 'ind_24'
   | 'ind_25' | 'ind_26' | 'ind_27' | 'ind_28' | 'ind_29' | 'ind_30'
-  | 'ind_31' | 'ind_32';
+  | 'ind_31' | 'ind_32' | 'ind_33';
 
 export type IndicatorMap = Record<IndicatorKey, number>;
 

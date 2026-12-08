@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Download,
+  FileDown,
   FileSpreadsheet,
   Printer,
   Search,
@@ -23,6 +24,7 @@ import {
   exportAnalyticsToCsv,
   exportAnalyticsToExcel,
 } from '../lib/exportUtils';
+import { exportAnalyticsToPdf } from '../lib/pdfExportUtils';
 import type {
   CompanyId,
   IndicatorKey,
@@ -32,6 +34,7 @@ import type {
   UserProfile,
 } from '../types/bpma';
 import { BpmACrest } from './BpmaCrest';
+import { P3SpheresPanel } from './P3SpheresPanel';
 import { SectionDashboards } from './SectionDashboards';
 
 interface AnalyticsDashboardViewProps {
@@ -77,6 +80,8 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
   const [compareIndicatorKey, setCompareIndicatorKey] = useState<IndicatorKey>('ind_01');
   const [compareGrouping, setCompareGrouping] = useState<'unit' | 'company'>('unit');
   const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
+  const [generatingPdf, setGeneratingPdf] = useState<boolean>(false);
+  const [printFallbackMsg, setPrintFallbackMsg] = useState<string | null>(null);
 
   // Active units based on viewMode + companyFilter + individualUnitId
   const activeUnits = useMemo(() => {
@@ -158,6 +163,20 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
     const maxM = Math.max(startMonth, endMonth);
     return `${MONTHS_PT[minM - 1]?.short} a ${MONTHS_PT[maxM - 1]?.short}/${year}`;
   }, [periodMode, year, singleMonth, startMonth, endMonth]);
+
+  const latestAvailableMonthInYear = useMemo(() => {
+    const months = statusFilteredReports
+      .filter((r) => r.year === year)
+      .map((r) => r.month);
+    return months.length > 0 ? Math.max(...months) : now.getMonth() + 1;
+  }, [statusFilteredReports, year, now]);
+
+  const reportsWithNotes = useMemo(() => {
+    return periodFilteredReports
+      .filter((r) => r.notes && r.notes.trim().length > 0)
+      .slice()
+      .sort((a, b) => (b.year - a.year) || (b.month - a.month) || a.unitId.localeCompare(b.unitId));
+  }, [periodFilteredReports]);
 
   // Annual Evolution Series (Current Year vs Previous Year)
   const trendIndicatorDef = INDICATORS.find((i) => i.key === trendIndicatorKey) ?? INDICATORS[0];
@@ -247,33 +266,86 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
     .join(' ');
   const areaPath = `${currentLinePath} L ${getPointX(11)} ${padY + plotH} L ${getPointX(0)} ${padY + plotH} Z`;
 
+  const handleDownloadPdf = async () => {
+    setGeneratingPdf(true);
+    try {
+      await exportAnalyticsToPdf({
+        rows: aggregatedRows,
+        reports: periodFilteredReports,
+        statusFilteredReports,
+        units: activeUnits,
+        profile,
+        scopeLabel,
+        periodLabel,
+        year,
+        includeDrafts,
+        dashboardTab,
+        trendIndicatorKey,
+        compareIndicatorKey,
+        compareGrouping,
+        hasMultipleCompanies,
+        viewMode,
+        companyFilter,
+      });
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  const handlePrintClick = () => {
+    setPrintFallbackMsg(null);
+    const t0 = Date.now();
+    try {
+      window.print();
+    } catch {
+      // Blocked by sandboxed iframe
+    }
+    const elapsed = Date.now() - t0;
+    let inIframe = false;
+    try {
+      inIframe = window.self !== window.top;
+    } catch {
+      inIframe = true;
+    }
+    if (inIframe && elapsed < 80) {
+      setPrintFallbackMsg(
+        'A janela de impressão do navegador é bloqueada neste modo incorporado; o Boletim em PDF foi gerado para download automaticamente.',
+      );
+      void handleDownloadPdf();
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Print-Only Institutional Report Header */}
-      <div className="hidden print-only border-b-2 border-slate-900 pb-4 mb-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+      <div className="hidden print-only border-b-2 border-slate-900 pb-4 mb-5">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
             <BpmACrest className="w-16 h-16 shrink-0" />
             <div>
-              <div className="text-xs uppercase tracking-wider text-slate-600 font-semibold">
+              <div className="text-[11px] uppercase tracking-wider text-slate-600 font-semibold">
                 Polícia Militar de Santa Catarina · Comando de Policiamento Ambiental
               </div>
-              <h1 className="text-xl font-bold text-slate-900">
-                2º Batalhão de Polícia Militar Ambiental — Relatório Estatístico
-                {dashboardTab !== 'OVERVIEW' ? ` (${dashboardTab})` : ''}
+              <h1 className="text-lg font-bold text-slate-900">
+                2º Batalhão de Polícia Militar Ambiental — Boletim Estatístico Consolidado
+                {dashboardTab !== 'OVERVIEW' ? ` · Seção ${dashboardTab}` : ''}
               </h1>
+              <div className="text-[11px] text-slate-600 mt-0.5">
+                SIGEA — Sistema Integrado de Gestão Estatística Ambiental
+              </div>
             </div>
           </div>
-          <div className="text-right text-xs text-slate-600 font-mono">
-            <div>Emitido em: {new Date().toLocaleString('pt-BR')}</div>
+          <div className="text-right text-[11px] text-slate-700 font-mono tabular-nums space-y-0.5 shrink-0">
+            <div>Emissão: {new Date().toLocaleString('pt-BR')}</div>
             <div>Responsável: {profile.rank} {profile.fullName}</div>
+            <div>Competências: {periodFilteredReports.length} registro(s)</div>
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-800">
-          <span><strong>Escopo:</strong> {scopeLabel}</span>
-          <span><strong>Período:</strong> {periodLabel}</span>
-          <span><strong>Painel:</strong> {dashboardTab === 'OVERVIEW' ? 'Visão Geral (32 Indicadores)' : `Seção ${dashboardTab}`}</span>
-          <span><strong>Base:</strong> {includeDrafts ? 'Consolidados + Rascunhos' : 'Somente Consolidados'}</span>
+        <div className="mt-3 pt-2.5 border-t border-slate-300 grid grid-cols-4 gap-3 text-[11px] text-slate-800">
+          <div><strong>Escopo:</strong> {scopeLabel}</div>
+          <div><strong>Período:</strong> {periodLabel}</div>
+          <div><strong>Visão:</strong> {dashboardTab === 'OVERVIEW' ? 'Geral (33 Indicadores)' : `Seção ${dashboardTab}`}</div>
+          <div><strong>Situação:</strong> {includeDrafts ? 'Consolidados + Rascunhos' : 'Somente Consolidados'}</div>
         </div>
       </div>
 
@@ -326,14 +398,36 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-800 rounded-md hover:bg-emerald-900 transition-colors cursor-pointer whitespace-nowrap"
+            onClick={handleDownloadPdf}
+            disabled={generatingPdf}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-800 rounded-md hover:bg-emerald-900 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Printer className="w-3.5 h-3.5" />
-            Imprimir / PDF
+            <FileDown className="w-3.5 h-3.5" />
+            {generatingPdf ? 'Gerando PDF...' : 'Gerar PDF'}
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintClick}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Printer className="w-3.5 h-3.5 text-slate-600" />
+            Imprimir
           </button>
         </div>
       </div>
+
+      {printFallbackMsg && (
+        <div className="no-print flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg">
+          <span>{printFallbackMsg}</span>
+          <button
+            type="button"
+            onClick={() => setPrintFallbackMsg(null)}
+            className="text-amber-800 hover:text-amber-950 font-semibold cursor-pointer whitespace-nowrap"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
 
       {/* Dashboard Navigation: Visão Geral + 5 Seções */}
       <div className="bg-white border border-slate-200 rounded-lg p-1.5 flex items-center gap-1 overflow-x-auto no-print">
@@ -346,7 +440,7 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
           }`}
         >
-          Visão Geral (32)
+          Visão Geral (33)
         </button>
         {SECTIONS.map((s) => {
           const isActive = dashboardTab === s.id;
@@ -523,6 +617,75 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
             Incluir rascunhos não enviados
           </label>
         </div>
+
+        {/* Quick Period Shortcuts */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          <span className="text-[11px] font-medium text-slate-500 mr-1">Atalhos rápidos:</span>
+          {[
+            {
+              label: `Último mês (${MONTHS_PT[latestAvailableMonthInYear - 1]?.short ?? ''})`,
+              active: periodMode === 'month' && singleMonth === latestAvailableMonthInYear,
+              onClick: () => {
+                setPeriodMode('month');
+                setSingleMonth(latestAvailableMonthInYear);
+              },
+            },
+            {
+              label: '1º Trimestre',
+              active: periodMode === 'range' && startMonth === 1 && endMonth === 3,
+              onClick: () => {
+                setPeriodMode('range');
+                setStartMonth(1);
+                setEndMonth(3);
+              },
+            },
+            {
+              label: '2º Trimestre',
+              active: periodMode === 'range' && startMonth === 4 && endMonth === 6,
+              onClick: () => {
+                setPeriodMode('range');
+                setStartMonth(4);
+                setEndMonth(6);
+              },
+            },
+            {
+              label: '1º Semestre',
+              active: periodMode === 'range' && startMonth === 1 && endMonth === 6,
+              onClick: () => {
+                setPeriodMode('range');
+                setStartMonth(1);
+                setEndMonth(6);
+              },
+            },
+            {
+              label: '2º Semestre',
+              active: periodMode === 'range' && startMonth === 7 && endMonth === 12,
+              onClick: () => {
+                setPeriodMode('range');
+                setStartMonth(7);
+                setEndMonth(12);
+              },
+            },
+            {
+              label: 'Ano Completo',
+              active: periodMode === 'annual',
+              onClick: () => setPeriodMode('annual'),
+            },
+          ].map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={preset.onClick}
+              className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                preset.active
+                  ? 'bg-emerald-800 text-white border-emerald-800'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {periodFilteredReports.length === 0 && (
@@ -559,7 +722,7 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
       ) : (
         <>
           {/* 6 Primary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 print-cols-6">
         <div className="bg-white border border-slate-200 rounded-lg p-4">
           <div className="text-xs text-slate-500">01 · Ocorrências Atendidas</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
@@ -572,47 +735,47 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs text-slate-500">03 · Ações Preventivas</div>
+          <div className="text-xs text-slate-500">03 · Programações Operacionais</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
             {formatIndicatorValue(getRowTotal('ind_03'), 'ind_03')}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            TCs (06): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_06'), 'ind_06')}</span>
+            BO&apos;s (07): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_33'), 'ind_33')}</span>
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs text-slate-500">14 · AIAs Lavrados</div>
+          <div className="text-xs text-slate-500">15 · AIAs Lavrados</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
             {formatIndicatorValue(getRowTotal('ind_14'), 'ind_14')}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            Audiências (18): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_18'), 'ind_18')}</span>
+            Audiências (19): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_18'), 'ind_18')}</span>
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs text-slate-500">07+08 · Fauna Atendida</div>
+          <div className="text-xs text-slate-500">08+09 · Fauna Atendida</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
             {(getRowTotal('ind_07') + getRowTotal('ind_08')).toLocaleString('pt-BR')}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            Solturas (09): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_09'), 'ind_09')}</span>
+            Solturas (10): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_09'), 'ind_09')}</span>
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs text-slate-500">22 · Área Degradada (ha)</div>
+          <div className="text-xs text-slate-500">23 · Área Degradada (ha)</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
             {formatIndicatorValue(getRowTotal('ind_22'), 'ind_22')}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            Recuperada (23): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_23'), 'ind_23')} ha</span>
+            Recuperada (24): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_23'), 'ind_23')} ha</span>
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs text-slate-500">32 · Efetivo Total (P1)</div>
+          <div className="text-xs text-slate-500">33 · Efetivo Total (P1)</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-emerald-800">
             {formatIndicatorValue(getRowTotal('ind_32'), 'ind_32')}
           </div>
@@ -622,8 +785,17 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
         </div>
       </div>
 
+      <P3SpheresPanel
+        aggregatedRows={aggregatedRows}
+        activeUnits={activeUnits}
+        periodLabel={periodLabel}
+        hasMultipleCompanies={hasMultipleCompanies}
+        viewMode={viewMode}
+        companyFilter={companyFilter}
+      />
+
       {/* Charts Row: Annual Evolution + Unit Comparison */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-break-inside-avoid">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 print-cols-2 print-break-inside-avoid">
         {/* Annual Evolution Line Chart */}
         <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -849,7 +1021,7 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Todas (32)
+              Todas (33)
             </button>
             {SECTIONS.map((s) => (
               <button
@@ -933,6 +1105,72 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
       </div>
         </>
       )}
+
+      {/* Observações e Ressalvas das Competências (exibidas na tela e no PDF quando existirem) */}
+      {reportsWithNotes.length > 0 ? (
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden print-break-inside-avoid">
+          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Observações e Ressalvas das Competências
+            </h3>
+            <span className="text-xs text-slate-500 font-mono tabular-nums">
+              {reportsWithNotes.length} registro(s) no período
+            </span>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {reportsWithNotes.map((r) => {
+              const unitObj = activeUnits.find((u) => u.id === r.unitId);
+              const monthObj = MONTHS_PT.find((m) => m.value === r.month);
+              return (
+                <div key={r.reportId} className="px-4 py-3 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <strong className="text-slate-900">{unitObj?.name ?? r.unitId}</strong>
+                    <span aria-hidden="true">·</span>
+                    <span>{unitObj?.companyLabel ?? r.companyId}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums">
+                      {monthObj?.label ?? r.month}/{r.year}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{r.updatedByName}</span>
+                    {r.status === 'draft' && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-amber-700 font-medium">Rascunho</span>
+                      </>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-700 whitespace-pre-line leading-relaxed">
+                    {r.notes}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-lg px-4 py-3 text-xs text-slate-500 no-print">
+          Nenhuma unidade registrou observações ou ressalvas textuais para o período e escopo selecionados.
+        </div>
+      )}
+
+      {/* Print-Only Formal Bulletin Footer */}
+      <div className="hidden print-only border-t border-slate-300 pt-4 mt-6 text-[11px] text-slate-700">
+        <div className="flex items-end justify-between gap-8">
+          <div>
+            <div>Documento gerado eletronicamente via SIGEA — 2º BPMA</div>
+            <div className="text-slate-500">
+              {scopeLabel} · {periodLabel}
+            </div>
+          </div>
+          <div className="text-center min-w-[260px]">
+            <div className="border-t border-slate-500 pt-1 font-medium text-slate-900">
+              {profile.rank} {profile.fullName}
+            </div>
+            <div className="text-[10px] text-slate-500">Responsável pela emissão</div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

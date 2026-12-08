@@ -122,7 +122,7 @@ export function exportAnalyticsToExcel(params: {
   XLSX.utils.book_append_sheet(
     wb,
     wsSummary,
-    activeSection ? `Consolidado ${activeSection}` : 'Consolidado 32 Ind',
+    activeSection ? `Consolidado ${activeSection}` : 'Consolidado 33 Ind',
   );
 
   // Sheet 2: Lançamentos Mensais Detalhados
@@ -168,7 +168,7 @@ export function exportAnalyticsToExcel(params: {
   // Sheet 4: Metadados
   const wsMeta = XLSX.utils.json_to_sheet([
     { Campo: 'Instituição', Valor: '2º Batalhão de Polícia Militar Ambiental (PMSC)' },
-    { Campo: 'Painel / Seção', Valor: activeSection ? `Seção ${activeSection}` : 'Visão Geral (32 Indicadores)' },
+    { Campo: 'Painel / Seção', Valor: activeSection ? `Seção ${activeSection}` : 'Visão Geral (33 Indicadores)' },
     { Campo: 'Escopo Filtrado', Valor: scopeLabel },
     { Campo: 'Período', Valor: periodLabel },
     { Campo: 'Exportado em', Valor: new Date().toLocaleString('pt-BR') },

@@ -225,7 +225,7 @@ export function AuthScreen({
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
             }`}
           >
-            {allSectionsSelected ? 'Todas selecionadas (01–32)' : 'Selecionar Todas (01–32)'}
+            {allSectionsSelected ? 'Todas selecionadas (01–33)' : 'Selecionar Todas (01–33)'}
           </button>
         </div>
 
@@ -565,7 +565,7 @@ export function AuthScreen({
               Sistema de Dados e Estatísticas Operacionais
             </h1>
             <p className="text-sm text-emerald-100/85 leading-relaxed">
-              Plataforma oficial para consolidação mensal dos 32 indicadores das seções P3, FAUNA, SETEC, GEA e P1 em todas as unidades subordinadas ao 2º BPMA.
+              Plataforma oficial para consolidação mensal dos 33 indicadores das seções P3, FAUNA, SETEC, GEA e P1 em todas as unidades subordinadas ao 2º BPMA.
             </p>
           </div>
 

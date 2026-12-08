@@ -187,6 +187,21 @@ const NORMALIZED_INDICATOR_LABELS = INDICATORS.map((ind) => ({
   normLabel: normalizeText(ind.label),
 }));
 
+const LEGACY_INDICATOR_ALIASES: { key: IndicatorDefinition['key']; tokens: string[] }[] = [
+  { key: 'ind_03', tokens: ['acoes preventivas', 'programacoes operacionais'] },
+  { key: 'ind_05', tokens: ['boa s convertido em nipa s', 'boas convertido em nipas', 'nipas s', 'nipas'] },
+  { key: 'ind_06', tokens: ['boa s convertidos em tc s', 'boas convertidos em tcs', 'termos circunstanciados'] },
+  { key: 'ind_33', tokens: ['bo boletins de ocorrencias', 'boletins de ocorrencias', 'boletim de ocorrencia'] },
+  {
+    key: 'ind_12',
+    tokens: [
+      'animais apreendidos em processos administrativos',
+      'animais apreendidos em processos adminsitrativos',
+      'animais apreendidos em ocorrencias',
+    ],
+  },
+];
+
 export function matchIndicatorDefinition(
   rawHeader: unknown,
   allowBareNumber = true,
@@ -196,15 +211,31 @@ export function matchIndicatorDefinition(
   const str = String(rawHeader ?? '').trim();
   if (!str) return null;
 
-  // 1. Direct key "ind_01" .. "ind_32"
+  // 1. Direct key "ind_01" .. "ind_33"
   const keyMatch = str.toLowerCase().match(/\bind_(\d{2})\b/);
   if (keyMatch) {
     const found = INDICATORS.find((i) => i.key === `ind_${keyMatch[1]}`);
     if (found) return found;
   }
 
-  // 2. Leading code: in batch header mode require separator + text ("01 - ..."),
-  //    whereas in matrix row mode allow bare "01" or 1..32
+  // 2. Normalized label match (checked before bare/leading code so labels win if an older template is imported)
+  const norm = normalizeText(str);
+  if (norm.length >= 5) {
+    const exact = NORMALIZED_INDICATOR_LABELS.find(
+      (entry) => norm === entry.normLabel || norm.endsWith(entry.normLabel) || norm.includes(entry.normLabel),
+    );
+    if (exact) return exact.ind;
+
+    for (const alias of LEGACY_INDICATOR_ALIASES) {
+      if (alias.tokens.some((tok) => norm === tok || norm.includes(tok))) {
+        const found = INDICATORS.find((i) => i.key === alias.key);
+        if (found) return found;
+      }
+    }
+  }
+
+  // 3. Leading code: in batch header mode require separator + text ("01 - ..."),
+  //    whereas in matrix row mode allow bare "01" or 1..33
   const codePattern = allowBareNumber
     ? /^0?(\d{1,2})(?:\s*[-–.)\]]|\s*$)/
     : /^0?(\d{1,2})\s*[-–.)\]]\s*\S/;
@@ -213,15 +244,6 @@ export function matchIndicatorDefinition(
     const padded = codeMatch[1].padStart(2, '0');
     const found = INDICATORS.find((i) => i.code === padded);
     if (found) return found;
-  }
-
-  // 3. Normalized label match
-  const norm = normalizeText(str);
-  if (norm.length >= 5) {
-    const exact = NORMALIZED_INDICATOR_LABELS.find(
-      (entry) => norm === entry.normLabel || norm.endsWith(entry.normLabel) || norm.includes(entry.normLabel),
-    );
-    if (exact) return exact.ind;
   }
 
   return null;
@@ -241,7 +263,8 @@ function isIgnoredSheetName(name: string): boolean {
     norm.startsWith('instruc') ||
     norm.startsWith('metadados') ||
     norm.startsWith('pendencia') ||
-    norm.startsWith('consolidado 32')
+    norm.startsWith('consolidado 32') ||
+    norm.startsWith('consolidado 33')
   );
 }
 
@@ -464,14 +487,16 @@ function parseMatrixSheet(params: {
     const row = matrix[r] ?? [];
     let matchedDef: IndicatorDefinition | null = null;
 
-    // Look in columns before the first month column (or combine code + label cells)
-    for (let c = 0; c < Math.max(1, minMonthCol); c++) {
-      matchedDef = matchIndicatorDefinition(row[c]);
-      if (matchedDef) break;
+    // Prefer descriptive label columns (or combined cells) before bare code numbers
+    const combined = `${String(row[0] ?? '').trim()} ${String(row[1] ?? '').trim()} ${String(row[2] ?? '').trim()}`.trim();
+    if (combined) {
+      matchedDef = matchIndicatorDefinition(combined, false);
     }
-    if (!matchedDef && minMonthCol >= 2) {
-      const combined = `${String(row[0] ?? '').trim()} ${String(row[1] ?? '').trim()} ${String(row[2] ?? '').trim()}`.trim();
-      matchedDef = matchIndicatorDefinition(combined);
+    if (!matchedDef) {
+      for (let c = 0; c < Math.max(1, minMonthCol); c++) {
+        matchedDef = matchIndicatorDefinition(row[c], true);
+        if (matchedDef) break;
+      }
     }
 
     if (matchedDef && !seenKeys.has(matchedDef.key)) {
@@ -555,7 +580,7 @@ export function parseImportWorkbook(params: {
     const matrix = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
     if (!matrix || matrix.length < 2) continue;
 
-    // Always detect 32x12 annual matrix layout first when month columns (Jan..Dez) are present
+    // Always detect 33x12 annual matrix layout first when month columns (Jan..Dez) are present
     let sheetRows = parseMatrixSheet({
       sheetName,
       matrix,
@@ -599,7 +624,7 @@ export function parseImportWorkbook(params: {
 
   if (rows.length === 0) {
     warnings.push(
-      'Nenhuma competência compatível foi identificada. Utilize a Planilha Modelo (32×12 ou Lote) ou garanta colunas com Ano, Mês e códigos dos indicadores (01 a 32).',
+      'Nenhuma competência compatível foi identificada. Utilize a Planilha Modelo (33×12 ou Lote) ou garanta colunas com Ano, Mês e códigos dos indicadores (01 a 33).',
     );
   }
 
@@ -621,7 +646,7 @@ export function downloadImportTemplateExcel(params: {
   const wb = XLSX.utils.book_new();
   const allowedSet = new Set(allowedSections);
 
-  // Sheet 1: Matriz Anual 32x12 (prioritária para preenchimento por unidade)
+  // Sheet 1: Matriz Anual 33x12 (prioritária para preenchimento por unidade)
   const primaryUnit = getOperationalUnitById(unitIds[0] ?? 'chapeco');
   const matrixAoA: (string | number)[][] = [
     [`Unidade: ${primaryUnit?.name ?? 'Chapecó'}`, `Ano: ${primaryYear}`],
@@ -637,7 +662,7 @@ export function downloadImportTemplateExcel(params: {
     ]);
   }
   const wsMatrix = XLSX.utils.aoa_to_sheet(matrixAoA);
-  XLSX.utils.book_append_sheet(wb, wsMatrix, 'Modelo_Matriz_32x12');
+  XLSX.utils.book_append_sheet(wb, wsMatrix, 'Modelo_Matriz_33x12');
 
   // Sheet 2: Lote Mensal (uma linha por competência)
   const batchRows: Record<string, string | number>[] = [];
@@ -667,10 +692,10 @@ export function downloadImportTemplateExcel(params: {
 
   // Sheet 3: Instruções
   const instructions = [
-    { Tópico: '1. Abas aceitas', Orientação: `Preencha a aba "Modelo_Matriz_32x12" (indicadores nas linhas e meses Jan–Dez nas colunas para o ano ${primaryYear}) OU preencha a aba "Dados_${yearsLabel}" (uma linha por mês/ano). Meses deixados em branco são ignorados automaticamente.` },
-    { Tópico: '2. Identificação Unidade/Ano', Orientação: 'Na matriz 32×12, mantenha na primeira linha o nome da Unidade e o Ano (ex.: Unidade: Chapecó | Ano: 2026). Ao importar, você também pode confirmar a unidade padrão e o ano na tela.' },
+    { Tópico: '1. Abas aceitas', Orientação: `Preencha a aba "Modelo_Matriz_33x12" (indicadores 01 a 33 nas linhas e meses Jan–Dez nas colunas para o ano ${primaryYear}) OU preencha a aba "Dados_${yearsLabel}" (uma linha por mês/ano). Meses deixados em branco são ignorados automaticamente.` },
+    { Tópico: '2. Identificação Unidade/Ano', Orientação: 'Na matriz 33×12, mantenha na primeira linha o nome da Unidade e o Ano (ex.: Unidade: Chapecó | Ano: 2026). Ao importar, você também pode confirmar a unidade padrão e o ano na tela.' },
     { Tópico: '3. Nomes de Unidade', Orientação: 'Unidades aceitas: Chapecó, Concórdia, São Miguel do Oeste, Lages, Curitibanos, Joaçaba, Canoinhas, Caçador, Porto União.' },
-    { Tópico: '4. Decimais (Hectares)', Orientação: 'Indicadores 22, 23 e 24 aceitam casas decimais (ex.: 12,50 ou 12.50).' },
+    { Tópico: '4. Decimais (Hectares)', Orientação: 'Indicadores 23, 24 e 25 (Áreas em hectare) aceitam casas decimais (ex.: 12,50 ou 12.50).' },
     { Tópico: '5. Permissões por Seção', Orientação: 'Operadores restritos a seções específicas importam apenas os indicadores das suas seções autorizadas, preservando as demais seções.' },
   ];
   const wsHelp = XLSX.utils.json_to_sheet(instructions);

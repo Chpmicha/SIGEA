@@ -295,7 +295,7 @@ export function AdminHomologationView({ adminProfile }: AdminHomologationViewPro
                     : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                 }`}
               >
-                Todas as Seções (01–32)
+                Todas as Seções (01–33)
               </button>
             </div>
             <div className="flex flex-wrap gap-2">

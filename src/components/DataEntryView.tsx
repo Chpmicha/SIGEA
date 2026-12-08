@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   CheckCircle2,
   Copy,
   FileSpreadsheet,
@@ -177,6 +178,73 @@ export function DataEntryView({
     setDirty(true);
   };
 
+  const consistencyWarnings = useMemo(() => {
+    const warnings: string[] = [];
+
+    if (allowedSectionSet.has('P3')) {
+      const somaDesdobramentos = indicators.ind_05 + indicators.ind_06 + indicators.ind_33;
+      if (somaDesdobramentos > indicators.ind_01) {
+        warnings.push(
+          `P3 · A soma de NIPA's (${indicators.ind_05}) + TC's (${indicators.ind_06}) + BO's (${indicators.ind_33}) = ${somaDesdobramentos} está maior que Ocorrências Atendidas (01 = ${indicators.ind_01}). Confira os valores antes de consolidar.`,
+        );
+      }
+    }
+
+    if (allowedSectionSet.has('FAUNA')) {
+      const entradas = indicators.ind_07 + indicators.ind_08;
+      const destinos = indicators.ind_09 + indicators.ind_10 + indicators.ind_11;
+      if ((entradas > 0 || destinos > 0) && entradas !== destinos) {
+        warnings.push(
+          `FAUNA · Total de entradas (${entradas} = Recebidos + Resgatados) difere da soma das destinações (${destinos} = Soltos + HV + CETAS).`,
+        );
+      }
+    }
+
+    if (allowedSectionSet.has('SETEC')) {
+      const somaAudiencias = indicators.ind_19 + indicators.ind_20;
+      if (indicators.ind_18 > 0 && somaAudiencias !== indicators.ind_18) {
+        warnings.push(
+          `SETEC · Audiências Realizadas (18 = ${indicators.ind_18}) difere da soma Com Acordo + Sem Acordo (19 + 20 = ${somaAudiencias}).`,
+        );
+      }
+    }
+
+    if (allowedSectionSet.has('GEA')) {
+      if (indicators.ind_27 > 0 && indicators.ind_28 === 0) {
+        warnings.push(
+          `GEA · Foram informadas ${indicators.ind_27} palestra(s) (27), mas Pessoas Atendidas (28) está zerado.`,
+        );
+      } else if (indicators.ind_28 > 0 && indicators.ind_27 === 0) {
+        warnings.push(
+          `GEA · Há ${indicators.ind_28} pessoa(s) atendida(s) (28), mas Palestras Realizadas (27) está zerado.`,
+        );
+      }
+    }
+
+    if (allowedSectionSet.has('P1')) {
+      const otherSectionsHaveData = INDICATORS.some(
+        (i) => i.section !== 'P1' && indicators[i.key] > 0,
+      );
+      const prevEfetivo = previousMonthReport ? Number(previousMonthReport.indicators.ind_32 ?? 0) : 0;
+      if (indicators.ind_32 === 0 && (otherSectionsHaveData || prevEfetivo > 0)) {
+        warnings.push(
+          `P1 · O Efetivo Total (33) está zerado nesta competência${
+            prevEfetivo > 0 ? ` (no mês anterior era ${prevEfetivo})` : ''
+          }.`,
+        );
+      } else if (prevEfetivo > 0 && indicators.ind_32 > 0) {
+        const diffRatio = Math.abs(indicators.ind_32 - prevEfetivo) / prevEfetivo;
+        if (diffRatio >= 0.3) {
+          warnings.push(
+            `P1 · O Efetivo Total (${indicators.ind_32}) variou mais de 30% em relação ao mês anterior (${prevEfetivo}). Confirme se informou o efetivo completo da unidade.`,
+          );
+        }
+      }
+    }
+
+    return warnings;
+  }, [indicators, allowedSectionSet, previousMonthReport]);
+
   const years = useMemo(() => getSystemYears(), []);
 
   return (
@@ -236,7 +304,7 @@ export function DataEntryView({
               }`}
             >
               <Upload className="w-3.5 h-3.5" />
-              Importar Planilha (32×12 / Lote)
+              Importar Planilha (33×12 / Lote)
             </button>
           </div>
         </div>
@@ -316,7 +384,7 @@ export function DataEntryView({
               type="button"
               onClick={copyPrevEfetivo}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
-              title="Copiar o Efetivo Total (indicador 32) do mês anterior"
+              title="Copiar o Efetivo Total (indicador 33) do mês anterior"
             >
               <Copy className="w-3.5 h-3.5" />
               Copiar Efetivo Anterior ({previousMonthReport.indicators.ind_32})
@@ -368,7 +436,7 @@ export function DataEntryView({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {isPartialOperator && onlyMySections ? 'Minhas Seções' : 'Todas (32)'}
+            {isPartialOperator && onlyMySections ? 'Minhas Seções' : 'Todas (33)'}
           </button>
           {SECTIONS.map((s) => {
             const isEditableSec = allowedSectionSet.has(s.id);
@@ -423,6 +491,20 @@ export function DataEntryView({
           </div>
         </div>
       </div>
+
+      {consistencyWarnings.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3.5 space-y-1.5 text-xs text-amber-950">
+          <div className="font-semibold flex items-center gap-1.5 text-amber-900">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>Alertas de conferência (não impedem salvar ou consolidar)</span>
+          </div>
+          <ul className="space-y-1 pl-5 list-disc text-amber-900">
+            {consistencyWarnings.map((w, idx) => (
+              <li key={idx}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* 32-Indicator Input Matrix */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
