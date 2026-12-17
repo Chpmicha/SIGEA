@@ -414,25 +414,24 @@ export async function saveMonthlyReport(params: {
       if (snap.exists()) {
         const currentData = snap.data() as MonthlyReport;
         const rawCurrent = (currentData.indicators ?? {}) as Record<string, unknown>;
-        const hadInd33 = Object.prototype.hasOwnProperty.call(rawCurrent, 'ind_33');
-        const hadInd34 = Object.prototype.hasOwnProperty.call(rawCurrent, 'ind_34');
-        const hadInd26 = Object.prototype.hasOwnProperty.call(rawCurrent, 'ind_26');
-        const mergedIndicators = sanitizeIndicators(currentData.indicators);
+        // Preserve non-authorized sections verbatim so Firestore diff() never flags
+        // untouched sections (or legacy/high-precision values) as modified.
+        const payloadIndicators: Record<string, unknown> = { ...rawCurrent };
         for (const ind of INDICATORS) {
           if (allowedSectionSet.has(ind.section)) {
-            mergedIndicators[ind.key] = cleanInputIndicators[ind.key];
+            payloadIndicators[ind.key] = cleanInputIndicators[ind.key];
+          } else {
+            const existingVal = payloadIndicators[ind.key];
+            const isOptionalKey = ind.key === 'ind_33' || ind.key === 'ind_34';
+            const hasKey = Object.prototype.hasOwnProperty.call(rawCurrent, ind.key);
+            if (
+              (hasKey || !isOptionalKey) &&
+              (typeof existingVal !== 'number' || !Number.isFinite(existingVal) || existingVal < 0)
+            ) {
+              const coerced = Number(existingVal ?? 0);
+              payloadIndicators[ind.key] = Number.isFinite(coerced) && coerced >= 0 ? coerced : 0;
+            }
           }
-        }
-        const payloadIndicators: Record<string, number> = { ...mergedIndicators };
-        if (!hadInd33 && !allowedSectionSet.has('P3')) {
-          delete payloadIndicators.ind_33;
-        }
-        if (!hadInd34 && !allowedSectionSet.has('FAUNA')) {
-          delete payloadIndicators.ind_34;
-        }
-        if (hadInd26 && !allowedSectionSet.has('SETEC')) {
-          const legacyVal = Number(rawCurrent.ind_26 ?? 0);
-          payloadIndicators.ind_26 = Number.isFinite(legacyVal) && legacyVal >= 0 ? Math.round(legacyVal) : 0;
         }
 
         tx.update(docRef, {
