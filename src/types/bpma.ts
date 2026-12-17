@@ -98,7 +98,10 @@ export type AuditAction =
   | 'user_rejected'
   | 'user_updated'
   | 'report_saved'
-  | 'report_submitted';
+  | 'report_submitted'
+  | 'backup_exported'
+  | 'backup_restored'
+  | 'notification_sent';
 
 export interface AuditLog {
   id?: string;
@@ -108,4 +111,21 @@ export interface AuditLog {
   targetId: string;
   summary: string;
   createdAt?: unknown;
+}
+
+export type NotificationPhase = 'reminder_day1' | 'overdue_after5';
+
+export interface NotificationDispatch {
+  dispatchId: string;
+  year: number;
+  month: number;
+  phase: NotificationPhase;
+  sentCount: number;
+  failedCount: number;
+  recipientEmails: string[];
+  ccEmails: string[];
+  sentByUid: string;
+  sentByEmail: string;
+  sentByName: string;
+  sentAt?: unknown;
 }

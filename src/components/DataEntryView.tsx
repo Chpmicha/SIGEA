@@ -69,6 +69,18 @@ export function DataEntryView({
   const [entryMode, setEntryMode] = useState<'manual' | 'import'>('manual');
   const [year, setYear] = useState<number>(initialYear ?? getDefaultSystemYear(now.getFullYear()));
   const [month, setMonth] = useState<number>(initialMonth ?? now.getMonth() + 1);
+
+  useEffect(() => {
+    if (isMasterAdmin && initialUnitId) {
+      setSelectedUnitId(initialUnitId);
+    }
+    if (typeof initialYear === 'number' && Number.isFinite(initialYear)) {
+      setYear(initialYear);
+    }
+    if (typeof initialMonth === 'number' && initialMonth >= 1 && initialMonth <= 12) {
+      setMonth(initialMonth);
+    }
+  }, [isMasterAdmin, initialUnitId, initialYear, initialMonth]);
   const [sectionFilter, setSectionFilter] = useState<'ALL' | IndicatorSection>('ALL');
   const [onlyMySections, setOnlyMySections] = useState<boolean>(isPartialOperator);
   const [searchTerm, setSearchTerm] = useState('');

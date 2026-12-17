@@ -10,6 +10,7 @@ import type {
 } from '../types/bpma';
 
 export const MASTER_ADMIN_EMAIL = '928954@pm.sc.gov.br';
+export const PRODUCTION_APP_URL = 'https://sistemaestatistico.vercel.app';
 
 export interface CompanyInfo {
   id: CompanyId;

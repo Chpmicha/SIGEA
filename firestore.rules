@@ -310,10 +310,47 @@ service cloud.firestore {
         data.keys().hasOnly(['actorUid', 'actorName', 'action', 'targetId', 'summary', 'createdAt']) &&
         data.actorUid is string && data.actorUid == request.auth.uid && data.actorUid.size() <= 128 &&
         data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 120 &&
-        data.action in ['user_approved', 'user_rejected', 'user_updated', 'report_saved', 'report_submitted'] &&
+        data.action in [
+          'user_approved', 'user_rejected', 'user_updated',
+          'report_saved', 'report_submitted',
+          'backup_exported', 'backup_restored',
+          'notification_sent'
+        ] &&
         isValidId(data.targetId) &&
         data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 300 &&
         data.createdAt == request.time;
+    }
+
+    function isValidEmailList(arr, maxLen) {
+      return arr is list &&
+        arr.size() <= maxLen &&
+        (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidNotificationDispatch(data, dispatchId) {
+      return data.keys().hasAll([
+          'dispatchId', 'year', 'month', 'phase',
+          'sentCount', 'failedCount', 'recipientEmails', 'ccEmails',
+          'sentByUid', 'sentByEmail', 'sentByName', 'sentAt'
+        ]) &&
+        data.keys().hasOnly([
+          'dispatchId', 'year', 'month', 'phase',
+          'sentCount', 'failedCount', 'recipientEmails', 'ccEmails',
+          'sentByUid', 'sentByEmail', 'sentByName', 'sentAt'
+        ]) &&
+        data.dispatchId == dispatchId &&
+        isValidId(data.dispatchId) &&
+        data.year is int && data.year >= 2020 && data.year <= 2100 &&
+        data.month is int && data.month >= 1 && data.month <= 12 &&
+        data.phase in ['reminder_day1', 'overdue_after5'] &&
+        data.sentCount is int && data.sentCount >= 0 && data.sentCount <= 500 &&
+        data.failedCount is int && data.failedCount >= 0 && data.failedCount <= 500 &&
+        isValidEmailList(data.recipientEmails, 100) &&
+        isValidEmailList(data.ccEmails, 30) &&
+        data.sentByUid is string && data.sentByUid == request.auth.uid && data.sentByUid.size() <= 128 &&
+        data.sentByEmail is string && data.sentByEmail.size() >= 5 && data.sentByEmail.size() <= 160 &&
+        data.sentByName is string && data.sentByName.size() >= 2 && data.sentByName.size() <= 120 &&
+        data.sentAt is timestamp;
     }
 
     function canUserReadReport(u, reportData) {
@@ -437,6 +474,24 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isSignedIn() && isValidId(logId) && isValidAuditLog(incoming()) && (isAdmin() || isApprovedUser());
       allow update, delete: if false;
+    }
+
+    match /notificationDispatches/{dispatchId} {
+      allow get: if isAdmin() && isValidId(dispatchId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(dispatchId) &&
+        isValidNotificationDispatch(incoming(), dispatchId) &&
+        incoming().sentAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(dispatchId) &&
+        isValidNotificationDispatch(incoming(), dispatchId) &&
+        incoming().dispatchId == existing().dispatchId &&
+        incoming().year == existing().year &&
+        incoming().month == existing().month &&
+        incoming().phase == existing().phase &&
+        incoming().sentAt == request.time;
+      allow delete: if isAdmin() && isValidId(dispatchId);
     }
   }
 }

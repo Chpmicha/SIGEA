@@ -2,8 +2,10 @@ import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   BarChart3,
   ClipboardCheck,
+  DatabaseBackup,
   FilePlus2,
   LogOut,
+  Mail,
   Menu,
   ShieldCheck,
   X,
@@ -12,9 +14,11 @@ import { useEffect, useState } from 'react';
 import { AdminHomologationView } from './components/AdminHomologationView';
 import { AnalyticsDashboardView } from './components/AnalyticsDashboardView';
 import { AuthScreen } from './components/AuthScreen';
+import { BackupRestoreView } from './components/BackupRestoreView';
 import { BpmACrest } from './components/BpmaCrest';
 import { DataEntryView } from './components/DataEntryView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AutoNotificationBanner, NotificationsView } from './components/NotificationsView';
 import { PendingMatrixView } from './components/PendingMatrixView';
 import {
   ALL_SECTIONS,
@@ -27,13 +31,20 @@ import {
 import {
   ensureMasterAdminProfile,
   fetchUserProfile,
+  subscribeAllUsers,
   subscribeMonthlyReports,
   subscribeUserProfile,
 } from './lib/bpmaService';
 import { auth } from './lib/firebase';
-import type { MonthlyReport, OperationalUnitId, UserProfile } from './types/bpma';
+import { subscribeNotificationDispatches } from './lib/notificationService';
+import type {
+  MonthlyReport,
+  NotificationDispatch,
+  OperationalUnitId,
+  UserProfile,
+} from './types/bpma';
 
-type AppView = 'dashboard' | 'data-entry' | 'pending' | 'admin';
+type AppView = 'dashboard' | 'data-entry' | 'pending' | 'notifications' | 'admin' | 'backup';
 
 function MainShell() {
   const [authReady, setAuthReady] = useState(false);
@@ -41,6 +52,8 @@ function MainShell() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [reports, setReports] = useState<MonthlyReport[]>([]);
+  const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
+  const [notificationDispatches, setNotificationDispatches] = useState<NotificationDispatch[]>([]);
   const [activeView, setActiveView] = useState<AppView>('dashboard');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [entryTarget, setEntryTarget] = useState<{
@@ -80,8 +93,19 @@ function MainShell() {
       setProfileLoaded(true);
       if (prof?.status === 'approved') {
         setActiveView((current) => {
-          if (prof.role === 'p3' && current === 'admin') return 'data-entry';
-          if (prof.role === 'commander' && (current === 'data-entry' || current === 'admin')) {
+          if (
+            prof.role === 'p3' &&
+            (current === 'admin' || current === 'backup' || current === 'notifications')
+          ) {
+            return 'data-entry';
+          }
+          if (
+            prof.role === 'commander' &&
+            (current === 'data-entry' ||
+              current === 'admin' ||
+              current === 'backup' ||
+              current === 'notifications')
+          ) {
             return 'dashboard';
           }
           return current;
@@ -91,12 +115,38 @@ function MainShell() {
     return () => unsub();
   }, [firebaseUser]);
 
-  // Default starting route on initial approved login
+  // Default starting route on initial approved login (honoring deep links from reminder emails)
   useEffect(() => {
-    if (profile?.status === 'approved') {
-      setActiveView(profile.role === 'p3' ? 'data-entry' : 'dashboard');
+    if (profile?.status !== 'approved') return;
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedView = params.get('view');
+    const unitParam = params.get('unit');
+    const yearParam = Number(params.get('year'));
+    const monthParam = Number(params.get('month'));
+
+    if (
+      requestedView === 'data-entry' &&
+      (profile.role === 'p3' || profile.role === 'master_admin')
+    ) {
+      const targetUnit =
+        profile.role === 'master_admin' && unitParam && getOperationalUnitById(unitParam)
+          ? (unitParam as OperationalUnitId)
+          : profile.operationalUnitId !== 'none'
+            ? profile.operationalUnitId
+            : undefined;
+      setEntryTarget({
+        unitId: targetUnit,
+        year: Number.isFinite(yearParam) && yearParam >= 2020 ? yearParam : undefined,
+        month: Number.isFinite(monthParam) && monthParam >= 1 && monthParam <= 12 ? monthParam : undefined,
+      });
+      setActiveView('data-entry');
+      window.history.replaceState({}, '', window.location.pathname);
+      return;
     }
-  }, [profile?.uid, profile?.status, profile?.role]);
+
+    setActiveView(profile.role === 'p3' ? 'data-entry' : 'dashboard');
+  }, [profile?.uid, profile?.status, profile?.role, profile?.operationalUnitId]);
 
   // Subscribe to scoped monthly reports only when approved
   useEffect(() => {
@@ -107,6 +157,21 @@ function MainShell() {
     const unsub = subscribeMonthlyReports(profile, setReports);
     return () => unsub();
   }, [profile]);
+
+  // Subscribe to users and email dispatch logs for Master Admin auto-notification checks
+  useEffect(() => {
+    if (!profile || profile.status !== 'approved' || profile.role !== 'master_admin') {
+      setAllUsers([]);
+      setNotificationDispatches([]);
+      return;
+    }
+    const unsubUsers = subscribeAllUsers(setAllUsers);
+    const unsubDispatches = subscribeNotificationDispatches(setNotificationDispatches);
+    return () => {
+      unsubUsers();
+      unsubDispatches();
+    };
+  }, [profile?.uid, profile?.status, profile?.role]);
 
   const handleManualRefreshProfile = async () => {
     if (!firebaseUser) return;
@@ -178,9 +243,21 @@ function MainShell() {
       visible: true,
     },
     {
+      id: 'notifications',
+      label: 'Notificações (E-mail)',
+      icon: Mail,
+      visible: isMasterAdmin,
+    },
+    {
       id: 'admin',
       label: 'Homologação e Usuários',
       icon: ShieldCheck,
+      visible: isMasterAdmin,
+    },
+    {
+      id: 'backup',
+      label: 'Backup',
+      icon: DatabaseBackup,
       visible: isMasterAdmin,
     },
   ];
@@ -305,6 +382,16 @@ function MainShell() {
         </header>
 
         <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
+          {isMasterAdmin && activeView !== 'notifications' && (
+            <AutoNotificationBanner
+              adminProfile={profile}
+              users={allUsers}
+              reports={reports}
+              dispatches={notificationDispatches}
+              onOpenNotificationsPanel={() => setActiveView('notifications')}
+            />
+          )}
+
           {activeView === 'dashboard' && (
             <AnalyticsDashboardView profile={profile} reports={reports} />
           )}
@@ -330,8 +417,21 @@ function MainShell() {
             />
           )}
 
+          {activeView === 'notifications' && isMasterAdmin && (
+            <NotificationsView
+              adminProfile={profile}
+              users={allUsers}
+              reports={reports}
+              dispatches={notificationDispatches}
+            />
+          )}
+
           {activeView === 'admin' && isMasterAdmin && (
             <AdminHomologationView adminProfile={profile} />
+          )}
+
+          {activeView === 'backup' && isMasterAdmin && (
+            <BackupRestoreView adminProfile={profile} />
           )}
         </main>
       </div>

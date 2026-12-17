@@ -283,7 +283,10 @@
             "user_rejected",
             "user_updated",
             "report_saved",
-            "report_submitted"
+            "report_submitted",
+            "backup_exported",
+            "backup_restored",
+            "notification_sent"
           ]
         },
         "targetId": {
@@ -310,6 +313,78 @@
         "summary",
         "createdAt"
       ]
+    },
+    "NotificationDispatch": {
+      "title": "Registro de Disparo de Notificações por E-mail",
+      "description": "Histórico de envios mensais de lembrete (1º dia útil) e cobrança pós-5º dia útil via Gmail.",
+      "type": "object",
+      "properties": {
+        "dispatchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "year": {
+          "type": "integer"
+        },
+        "month": {
+          "type": "integer"
+        },
+        "phase": {
+          "type": "string",
+          "enum": ["reminder_day1", "overdue_after5"]
+        },
+        "sentCount": {
+          "type": "integer"
+        },
+        "failedCount": {
+          "type": "integer"
+        },
+        "recipientEmails": {
+          "type": "array",
+          "description": "Lista de e-mails de operadores P3 notificados."
+        },
+        "ccEmails": {
+          "type": "array",
+          "description": "Lista de e-mails de Comandantes de CIA copiados."
+        },
+        "sentByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sentByEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "sentByName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "sentAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "dispatchId",
+        "year",
+        "month",
+        "phase",
+        "sentCount",
+        "failedCount",
+        "recipientEmails",
+        "ccEmails",
+        "sentByUid",
+        "sentByEmail",
+        "sentByName",
+        "sentAt"
+      ]
     }
   },
   "firestore": {
@@ -328,6 +403,10 @@
     "/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Trilha de auditoria de aprovações e alterações operacionais."
+    },
+    "/notificationDispatches/{dispatchId}": {
+      "schema": { "$ref": "#/entities/NotificationDispatch" },
+      "description": "Controle de envios automáticos e manuais de lembrete e cobrança por competência."
     }
   }
 }
