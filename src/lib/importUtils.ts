@@ -197,6 +197,22 @@ const LEGACY_INDICATOR_ALIASES: { key: IndicatorDefinition['key']; tokens: strin
   { key: 'ind_06', tokens: ['boa s convertidos em tc s', 'boas convertidos em tcs', 'termos circunstanciados'] },
   { key: 'ind_33', tokens: ['bo boletins de ocorrencias', 'boletins de ocorrencias', 'boletim de ocorrencia'] },
   {
+    key: 'ind_08',
+    tokens: [
+      'animais resgatados pela guarnicao ou entregues nos quarteis',
+      'pela guarnicao ou entregues nos quarteis',
+      'animais resgatados pela guarnicao',
+    ],
+  },
+  {
+    key: 'ind_34',
+    tokens: [
+      'animais resgatados pela comunidade entregues no quartel',
+      'animais resgatados pela comunidade',
+      'entregues no quartel',
+    ],
+  },
+  {
     key: 'ind_12',
     tokens: [
       'animais apreendidos em processos administrativos',
@@ -215,15 +231,19 @@ export function matchIndicatorDefinition(
   const str = String(rawHeader ?? '').trim();
   if (!str) return null;
 
-  // 1. Direct key "ind_01" .. "ind_33"
+  // 1. Direct key "ind_01" .. "ind_34"
   const keyMatch = str.toLowerCase().match(/\bind_(\d{2})\b/);
   if (keyMatch) {
+    if (keyMatch[1] === '26') return null; // Campo legado descontinuado (Decisões Interlocutórias)
     const found = INDICATORS.find((i) => i.key === `ind_${keyMatch[1]}`);
     if (found) return found;
   }
 
   // 2. Normalized label match (checked before bare/leading code so labels win if an older template is imported)
   const norm = normalizeText(str);
+  if (norm.includes('decisoes interlocutorias') || norm.includes('decisao interlocutoria')) {
+    return null;
+  }
   if (norm.length >= 5) {
     const exact = NORMALIZED_INDICATOR_LABELS.find(
       (entry) => norm === entry.normLabel || norm.endsWith(entry.normLabel) || norm.includes(entry.normLabel),
@@ -268,7 +288,8 @@ function isIgnoredSheetName(name: string): boolean {
     norm.startsWith('metadados') ||
     norm.startsWith('pendencia') ||
     norm.startsWith('consolidado 32') ||
-    norm.startsWith('consolidado 33')
+    norm.startsWith('consolidado 33') ||
+    norm.startsWith('consolidado 34')
   );
 }
 
@@ -815,10 +836,10 @@ export function downloadImportTemplateExcel(params: {
 
   // Sheet final: Instruções
   const instructions = [
-    { Tópico: '1. Abas aceitas', Orientação: `O sistema importa automaticamente tanto abas em Lote por Linhas ("Dados_${yearsLabel}" / "Lançamentos Mensais", uma linha por unidade/mês/ano) quanto abas Matriz 33×12 (indicadores 01 a 33 nas linhas e meses Jan–Dez nas colunas). Planilhas no formato anterior de 32 indicadores também são mapeadas automaticamente.` },
+    { Tópico: '1. Abas aceitas', Orientação: `O sistema importa automaticamente tanto abas em Lote por Linhas ("Dados_${yearsLabel}" / "Lançamentos Mensais", uma linha por unidade/mês/ano) quanto abas Matriz 33×12 (indicadores 01 a 33 nas linhas e meses Jan–Dez nas colunas). Planilhas no formato anterior de 32, 33 ou 34 indicadores também são mapeadas automaticamente.` },
     { Tópico: '2. Identificação Unidade/Ano', Orientação: 'No modo "Todas as 9 unidades (detectar na planilha)", o sistema identifica cada unidade pela coluna "Unidade" (no lote em linhas) ou pelo cabeçalho/nome da aba (na matriz 33×12).' },
     { Tópico: '3. Nomes de Unidade', Orientação: 'Unidades aceitas: Chapecó, Concórdia, São Miguel do Oeste, Lages, Curitibanos, Joaçaba, Canoinhas, Caçador, Porto União.' },
-    { Tópico: '4. Decimais (Hectares)', Orientação: 'Indicadores 23, 24 e 25 (Áreas em hectare) aceitam casas decimais (ex.: 12,50 ou 12.50).' },
+    { Tópico: '4. Decimais (Hectares)', Orientação: 'Indicadores 24, 25 e 26 (Áreas em hectare) aceitam casas decimais (ex.: 12,50 ou 12.50).' },
     { Tópico: '5. Permissões por Seção', Orientação: 'Operadores restritos a seções específicas importam apenas os indicadores das suas seções autorizadas, preservando as demais seções.' },
   ];
   const wsHelp = XLSX.utils.json_to_sheet(instructions);

@@ -191,11 +191,18 @@ export function DataEntryView({
     }
 
     if (allowedSectionSet.has('FAUNA')) {
-      const entradas = indicators.ind_07 + indicators.ind_08;
+      const entradasFauna = indicators.ind_07 + indicators.ind_08 + indicators.ind_34;
+      const entradasComApreensao = entradasFauna + indicators.ind_12;
       const destinos = indicators.ind_09 + indicators.ind_10 + indicators.ind_11;
-      if ((entradas > 0 || destinos > 0) && entradas !== destinos) {
+      if (
+        (entradasComApreensao > 0 || destinos > 0) &&
+        destinos !== entradasFauna &&
+        destinos !== entradasComApreensao
+      ) {
         warnings.push(
-          `FAUNA · Total de entradas (${entradas} = Recebidos + Resgatados) difere da soma das destinações (${destinos} = Soltos + HV + CETAS).`,
+          `FAUNA · Total de entradas (08+09+10 = ${entradasFauna}${
+            indicators.ind_12 > 0 ? `, ou ${entradasComApreensao} somando 14-Apreensões` : ''
+          }) difere das destinações (11+12+13 = ${destinos}).`,
         );
       }
     }
@@ -204,7 +211,7 @@ export function DataEntryView({
       const somaAudiencias = indicators.ind_19 + indicators.ind_20;
       if (indicators.ind_18 > 0 && somaAudiencias !== indicators.ind_18) {
         warnings.push(
-          `SETEC · Audiências Realizadas (18 = ${indicators.ind_18}) difere da soma Com Acordo + Sem Acordo (19 + 20 = ${somaAudiencias}).`,
+          `SETEC · Audiências Realizadas (20 = ${indicators.ind_18}) difere da soma Com Acordo + Sem Acordo (21 + 22 = ${somaAudiencias}).`,
         );
       }
     }
@@ -212,11 +219,11 @@ export function DataEntryView({
     if (allowedSectionSet.has('GEA')) {
       if (indicators.ind_27 > 0 && indicators.ind_28 === 0) {
         warnings.push(
-          `GEA · Foram informadas ${indicators.ind_27} palestra(s) (27), mas Pessoas Atendidas (28) está zerado.`,
+          `GEA · Foram informadas ${indicators.ind_27} palestra(s) (28), mas Pessoas Atendidas (29) está zerado.`,
         );
       } else if (indicators.ind_28 > 0 && indicators.ind_27 === 0) {
         warnings.push(
-          `GEA · Há ${indicators.ind_28} pessoa(s) atendida(s) (28), mas Palestras Realizadas (27) está zerado.`,
+          `GEA · Há ${indicators.ind_28} pessoa(s) atendida(s) (29), mas Palestras Realizadas (28) está zerado.`,
         );
       }
     }
@@ -555,7 +562,11 @@ export function DataEntryView({
                           <div className="text-[11px] font-normal text-emerald-800/80 mt-0.5">
                             {ind.key === 'ind_02'
                               ? 'Valor absoluto do mês (ocorrências pendentes na unidade · não se soma ao final do ano)'
-                              : 'Valor absoluto do mês (efetivo existente na unidade · não se soma ao final do ano)'}
+                              : ind.key === 'ind_16'
+                                ? 'Valor absoluto do mês (saldo vigente em andamento na unidade · não se soma ao final do ano)'
+                                : ind.key === 'ind_24'
+                                  ? 'Valor absoluto do mês (área vigente em recuperação na unidade · não se soma ao final do ano)'
+                                  : 'Valor absoluto do mês (efetivo existente na unidade · não se soma ao final do ano)'}
                           </div>
                         )}
                       </td>

@@ -272,7 +272,7 @@ export function ImportSpreadsheetView({
               Importação em Lote de Planilhas (2026 em diante)
             </h3>
             <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
-              Importe meses consolidados a partir de 2026 via Excel (.xlsx/.xls) ou CSV. O sistema reconhece automaticamente tanto o modelo em <strong>Lote por Linhas</strong> (aba única com coluna Unidade/Ano/Mês para todas as 9 unidades, inclusive planilhas de 32 ou 33 indicadores e arquivos exportados pelo sistema) quanto o modelo <strong>Matriz 33×12</strong> (indicadores nas linhas × Jan a Dez nas colunas).
+              Importe meses consolidados a partir de 2026 via Excel (.xlsx/.xls) ou CSV. O sistema reconhece automaticamente tanto o modelo em <strong>Lote por Linhas</strong> (aba única com coluna Unidade/Ano/Mês para todas as 9 unidades, inclusive planilhas de 32, 33 ou 34 indicadores e arquivos exportados pelo sistema) quanto o modelo <strong>Matriz 33×12</strong> (indicadores nas linhas × Jan a Dez nas colunas).
             </p>
           </div>
 
@@ -535,7 +535,7 @@ export function ImportSpreadsheetView({
                   <th className="py-2.5 px-3">Competência</th>
                   <th className="py-2.5 px-3">Operação</th>
                   <th className="py-2.5 px-3 text-right">Ocorr. (01)</th>
-                  <th className="py-2.5 px-3 text-right">AIAs (15)</th>
+                  <th className="py-2.5 px-3 text-right">AIAs (16)</th>
                   <th className="py-2.5 px-3 text-right">Palestras (28)</th>
                   <th className="py-2.5 px-3 text-right">Efetivo (33)</th>
                   <th className="py-2.5 px-4">Validação</th>

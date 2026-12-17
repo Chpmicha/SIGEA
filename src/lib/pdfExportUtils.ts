@@ -5,6 +5,7 @@ import {
   INDICATORS,
   MONTHS_PT,
   SECTIONS,
+  computeFaunaIntakeStats,
   computeP3SphereStats,
   formatIndicatorValue,
   type OperationalUnitInfo,
@@ -551,7 +552,6 @@ function drawSetecConciliationAndAreasRow(
     ind23: number;
     ind24: number;
     ind25: number;
-    ind26: number;
   },
 ): number {
   const gap = 4;
@@ -604,19 +604,19 @@ function drawSetecConciliationAndAreasRow(
   const subH = 15.5;
   const boxes = [
     {
-      label: '20 · Com Acordo',
+      label: '21 · Com Acordo',
       val: vals.ind19.toLocaleString('pt-BR'),
       sub: `${pct(vals.ind19, vals.ind18)} realizadas`,
       color: EMERALD_DARK,
     },
     {
-      label: '21 · Sem Acordo',
+      label: '22 · Sem Acordo',
       val: vals.ind20.toLocaleString('pt-BR'),
       sub: `${pct(vals.ind20, vals.ind18)} realizadas`,
       color: AMBER_DARK,
     },
     {
-      label: '22 · Não Realizadas',
+      label: '23 · Não Realizadas',
       val: vals.ind21.toLocaleString('pt-BR'),
       sub: 'Designadas pend.',
       color: SLATE_700,
@@ -648,9 +648,9 @@ function drawSetecConciliationAndAreasRow(
   doc.setDrawColor(...SLATE_100);
   doc.line(barX, y + 37, barX + barW, y + 37);
   [
-    ['16 · Termos Firmados', vals.ind15.toLocaleString('pt-BR'), SLATE_900],
-    ['17 · Em Andamento', vals.ind16.toLocaleString('pt-BR'), SLATE_900],
-    ['18 · Finalizados', vals.ind17.toLocaleString('pt-BR'), EMERALD_DARK],
+    ['17 · Termos Firmados', vals.ind15.toLocaleString('pt-BR'), SLATE_900],
+    ['18 · Em Andamento (últ. mês)', vals.ind16.toLocaleString('pt-BR'), SLATE_900],
+    ['19 · Finalizados', vals.ind17.toLocaleString('pt-BR'), EMERALD_DARK],
   ].forEach(([lbl, val, col], i) => {
     const tx = barX + i * (barW / 3);
     doc.setFont('helvetica', 'normal');
@@ -690,19 +690,19 @@ function drawSetecConciliationAndAreasRow(
   const maxHa = Math.max(1, vals.ind22, vals.ind23, vals.ind24);
   const haBars: { label: string; val: number; text: string; color: RGB }[] = [
     {
-      label: '23 · Área Degradada',
+      label: '24 · Área Degradada',
       val: vals.ind22,
       text: `${formatIndicatorValue(vals.ind22, 'ind_22')} ha`,
       color: SLATE_700,
     },
     {
-      label: '24 · Área Recuperada',
+      label: '25 · Área Recuperada',
       val: vals.ind23,
       text: `${formatIndicatorValue(vals.ind23, 'ind_23')} ha`,
       color: EMERALD_MAIN,
     },
     {
-      label: '25 · Em Processo de Recuperação',
+      label: '26 · Em Processo de Recuperação (últ. mês)',
       val: vals.ind24,
       text: `${formatIndicatorValue(vals.ind24, 'ind_24')} ha`,
       color: EMERALD_LIGHT,
@@ -729,15 +729,98 @@ function drawSetecConciliationAndAreasRow(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(...SLATE_600);
-  doc.text(`26 · Decisões Adm. de Penalidade: ${vals.ind25.toLocaleString('pt-BR')}`, rx + 3.5, y + 46);
+  doc.text(`27 · Decisões Adm. de Penalidade: ${vals.ind25.toLocaleString('pt-BR')}`, rx + 3.5, y + 46);
   doc.text(
-    `27 · Decisões Interlocutórias: ${vals.ind26.toLocaleString('pt-BR')}`,
+    `Recup./Em curso: ${formatIndicatorValue(vals.ind23 + vals.ind24, 'ind_23')} ha`,
     rx + cardW - 3.5,
     y + 46,
     { align: 'right' },
   );
 
   return y + cardH + 4;
+}
+
+function drawFaunaIntakePanelPdf(
+  doc: jsPDF,
+  marginX: number,
+  y: number,
+  contentW: number,
+  opts: {
+    ind07: number;
+    ind08: number;
+    ind34: number;
+    ind12: number;
+  },
+): number {
+  const h = 29;
+  const intake = computeFaunaIntakeStats(opts);
+
+  doc.setFillColor(...WHITE);
+  doc.setDrawColor(...SLATE_200);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(marginX, y, contentW, h, 1.5, 1.5, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.4);
+  doc.setTextColor(...SLATE_900);
+  doc.text('Comparativo dos Meios de Entrada de Fauna (08 + 09 + 10 + 14)', marginX + 3.5, y + 5.2);
+
+  doc.setFontSize(7.2);
+  doc.setTextColor(...SLATE_700);
+  doc.text(
+    `Total de entradas: ${intake.totalEntradas.toLocaleString('pt-BR')}`,
+    marginX + contentW - 3.5,
+    y + 5.2,
+    { align: 'right' },
+  );
+
+  const barX = marginX + 3.5;
+  const barY = y + 8;
+  const barW = contentW - 7;
+  doc.setFillColor(...SLATE_100);
+  doc.rect(barX, barY, barW, 2.8, 'F');
+
+  const items: { label: string; value: number; color: RGB }[] = [
+    { label: '08 · Entrega Voluntária', value: intake.entregaVoluntaria, color: EMERALD_DARK },
+    { label: '09 · Resg. Guarnição', value: intake.resgatadosGuarnicao, color: EMERALD_MAIN },
+    { label: '10 · Entregues no Quartel', value: intake.resgatadosComunidade, color: AMBER_MAIN },
+    { label: '14 · Apreendidos Proc. Adm. (SETEC)', value: intake.apreendidosAdm, color: SLATE_600 },
+  ];
+
+  let curX = barX;
+  if (intake.totalEntradas > 0) {
+    items.forEach((it) => {
+      if (it.value <= 0) return;
+      const w = (it.value / intake.totalEntradas) * barW;
+      doc.setFillColor(...it.color);
+      doc.rect(curX, barY, w, 2.8, 'F');
+      curX += w;
+    });
+  }
+
+  const colW = barW / 4;
+  items.forEach((it, idx) => {
+    const cx = barX + idx * colW;
+    doc.setFillColor(...it.color);
+    doc.rect(cx, y + 14.5, 2.3, 2.3, 'F');
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.6);
+    doc.setTextColor(...SLATE_600);
+    doc.text(it.label, cx + 3.4, y + 16.5);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...SLATE_900);
+    doc.text(it.value.toLocaleString('pt-BR'), cx + 3.4, y + 23.2);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(...SLATE_500);
+    doc.text(pct(it.value, intake.totalEntradas), cx + colW - 4, y + 23.2, { align: 'right' });
+  });
+
+  return y + h + 3.5;
 }
 
 function drawP3SpheresPanelPdf(
@@ -1295,62 +1378,87 @@ export async function exportAnalyticsToPdf(params: {
     if (sec === 'FAUNA') {
       const i07 = getTotal('ind_07');
       const i08 = getTotal('ind_08');
+      const i34 = getTotal('ind_34');
       const i09 = getTotal('ind_09');
       const i10 = getTotal('ind_10');
       const i11 = getTotal('ind_11');
-      const totalEntradas = i07 + i08;
+      const i12 = getTotal('ind_12');
+      const totalEntradas = computeFaunaIntakeStats({
+        ind07: i07,
+        ind08: i08,
+        ind34: i34,
+        ind12: i12,
+      }).totalEntradas;
+      const unitEnt = (uId: OperationalUnitId) =>
+        computeFaunaIntakeStats({
+          ind07: getUnitVal('ind_07', uId),
+          ind08: getUnitVal('ind_08', uId),
+          ind34: getUnitVal('ind_34', uId),
+          ind12: getUnitVal('ind_12', uId),
+        }).totalEntradas;
 
       y = drawSectionBanner(doc, marginX, y, contentW, {
         title: secMeta?.label ?? 'FAUNA — Atendimento e Destinação',
-        subtitle: `Indicadores 08 a 12 · ${periodLabel}`,
+        subtitle: `Indicadores 08 a 13 (+ 14 Apreensões SETEC) · ${periodLabel}`,
         rightMetric: `Soltura sobre entradas: ${pct(i09, totalEntradas)}`,
       });
 
       y = drawKpiCardsRow(doc, marginX, y, contentW, [
         {
-          label: '08+09 · Total Atendido',
+          label: 'Entradas (08–10, 14)',
           value: totalEntradas.toLocaleString('pt-BR'),
-          sub: 'Recebidos + Resgatados',
+          sub: 'Todos os meios de entrada',
         },
         {
-          label: '08 · Entrega Voluntária',
-          value: formatIndicatorValue(i07, 'ind_07'),
-          sub: `Participação: ${pct(i07, totalEntradas)}`,
-        },
-        {
-          label: '09 · Animais Resgatados',
+          label: '09 · Resg. Guarnição',
           value: formatIndicatorValue(i08, 'ind_08'),
           sub: `Participação: ${pct(i08, totalEntradas)}`,
         },
         {
-          label: '10 · Animais Soltos',
+          label: '10 · Entregues Quartel',
+          value: formatIndicatorValue(i34, 'ind_34'),
+          sub: `Comunidade: ${pct(i34, totalEntradas)}`,
+        },
+        {
+          label: '11 · Animais Soltos',
           value: formatIndicatorValue(i09, 'ind_09'),
           sub: `Taxa de soltura: ${pct(i09, totalEntradas)}`,
           accent: 'emerald',
         },
         {
-          label: '11 · Hospital Veterinário',
+          label: '12 · Hospital Veterinário',
           value: formatIndicatorValue(i10, 'ind_10'),
           sub: `Sobre entradas: ${pct(i10, totalEntradas)}`,
         },
         {
-          label: '12 · Encaminhados CETAS',
+          label: '13 · Encaminhados CETAS',
           value: formatIndicatorValue(i11, 'ind_11'),
           sub: `Sobre entradas: ${pct(i11, totalEntradas)}`,
         },
       ]);
 
-      const chartH = 104;
+      y = drawFaunaIntakePanelPdf(doc, marginX, y, contentW, {
+        ind07: i07,
+        ind08: i08,
+        ind34: i34,
+        ind12: i12,
+      });
+
+      const chartH = Math.min(82, Math.max(58, pageHeight - 16 - y));
       const faunaTrend = MONTHS_PT.map((m) => ({
         short: m.short,
-        a: monthlySum(m.value, year, 'ind_07') + monthlySum(m.value, year, 'ind_08'),
+        a:
+          monthlySum(m.value, year, 'ind_07') +
+          monthlySum(m.value, year, 'ind_08') +
+          monthlySum(m.value, year, 'ind_34') +
+          monthlySum(m.value, year, 'ind_12'),
         b: monthlySum(m.value, year, 'ind_09'),
       }));
       drawDualLineChartCard(doc, marginX, y, halfW, chartH, {
         title: `Entradas e Solturas de Fauna (${year})`,
-        subtitle: 'Total recebido/resgatado (08+09) em comparação às solturas (10)',
-        seriesAName: 'Entradas (08+09)',
-        seriesBName: 'Soltos (10)',
+        subtitle: 'Total entradas (08+09+10+14) em comparação às solturas (11)',
+        seriesAName: 'Entradas (08+09+10+14)',
+        seriesBName: 'Soltos (11)',
         data: faunaTrend,
       });
 
@@ -1358,7 +1466,7 @@ export async function exportAnalyticsToPdf(params: {
         showCompanyGrouping
           ? COMPANIES.filter((c) => companyFilter === 'ALL' || c.id === companyFilter).map((c) => {
               const cu = units.filter((u) => u.companyId === c.id);
-              const ent = cu.reduce((a, u) => a + getUnitVal('ind_07', u.id) + getUnitVal('ind_08', u.id), 0);
+              const ent = cu.reduce((a, u) => a + unitEnt(u.id), 0);
               const sol = cu.reduce((a, u) => a + getUnitVal('ind_09', u.id), 0);
               const hv = cu.reduce((a, u) => a + getUnitVal('ind_10', u.id), 0);
               const cetas = cu.reduce((a, u) => a + getUnitVal('ind_11', u.id), 0);
@@ -1367,7 +1475,7 @@ export async function exportAnalyticsToPdf(params: {
           : units.map((u) => ({
               label: u.shortName,
               sublabel: u.companyLabel,
-              ent: getUnitVal('ind_07', u.id) + getUnitVal('ind_08', u.id),
+              ent: unitEnt(u.id),
               sol: getUnitVal('ind_09', u.id),
               hv: getUnitVal('ind_10', u.id),
               cetas: getUnitVal('ind_11', u.id),
@@ -1378,9 +1486,9 @@ export async function exportAnalyticsToPdf(params: {
         title: `Fluxo de Destinação por ${showCompanyGrouping ? 'Companhia' : 'Unidade'}`,
         subtitle: `${periodLabel} · Comparação de saídas em relação às entradas`,
         legend: [
-          { label: 'Soltos (10)', color: EMERALD_MAIN },
-          { label: 'Hospital Vet. (11)', color: AMBER_MAIN },
-          { label: 'CETAS (12)', color: SLATE_600 },
+          { label: 'Soltos (11)', color: EMERALD_MAIN },
+          { label: 'Hospital Vet. (12)', color: AMBER_MAIN },
+          { label: 'CETAS (13)', color: SLATE_600 },
         ],
         items: flowItems.map((it) => ({
           label: it.label,
@@ -1402,10 +1510,9 @@ export async function exportAnalyticsToPdf(params: {
           y = 14;
         }
         renderSectionRowsTable(rows.filter((r) => r.section === 'FAUNA'), y, {
-          label: 'Total Entradas (08 + 09)',
+          label: 'Total Entradas (08 + 09 + 10 + 14)',
           total: totalEntradas.toLocaleString('pt-BR'),
-          byUnit: (uId) =>
-            (getUnitVal('ind_07', uId) + getUnitVal('ind_08', uId)).toLocaleString('pt-BR'),
+          byUnit: (uId) => unitEnt(uId).toLocaleString('pt-BR'),
         });
       }
       return;
@@ -1426,45 +1533,44 @@ export async function exportAnalyticsToPdf(params: {
       const i23 = getTotal('ind_23');
       const i24 = getTotal('ind_24');
       const i25 = getTotal('ind_25');
-      const i26 = getTotal('ind_26');
 
       y = drawSectionBanner(doc, marginX, y, contentW, {
         title: secMeta?.label ?? 'SETEC — Processos e Área Ambiental',
-        subtitle: `Indicadores 13 a 27 · ${periodLabel}`,
+        subtitle: `Indicadores 14 a 27 · ${periodLabel}`,
         rightMetric: `Taxa de acordo em audiências: ${pct(i19, i18)}`,
       });
 
       y = drawKpiCardsRow(doc, marginX, y, contentW, [
         {
-          label: '15 · AIAs Lavrados',
+          label: '16 · AIAs Lavrados',
           value: formatIndicatorValue(i14, 'ind_14'),
           sub: 'Autos de Infração Amb.',
         },
         {
-          label: '13 · Animais Apreendidos',
+          label: '14 · Animais Apreendidos',
           value: formatIndicatorValue(i12, 'ind_12'),
-          sub: `Fiel deposit. (14): ${formatIndicatorValue(i13, 'ind_13')}`,
+          sub: `Fiel deposit. (15): ${formatIndicatorValue(i13, 'ind_13')}`,
         },
         {
-          label: '19 · Audiências Realizadas',
+          label: '20 · Audiências Realizadas',
           value: formatIndicatorValue(i18, 'ind_18'),
-          sub: `Com acordo (20): ${pct(i19, i18)}`,
+          sub: `Com acordo (21): ${pct(i19, i18)}`,
           accent: 'emerald',
         },
         {
-          label: '16 · Termos Firmados',
+          label: '17 · Termos Firmados',
           value: formatIndicatorValue(i15, 'ind_15'),
-          sub: `Andam.: ${i16} · Final.: ${i17}`,
+          sub: `Andam. (últ. mês): ${i16.toLocaleString('pt-BR')} · Final.: ${i17.toLocaleString('pt-BR')}`,
         },
         {
-          label: '26+27 · Decisões',
-          value: (i25 + i26).toLocaleString('pt-BR'),
-          sub: `Penal.: ${i25} · Interl.: ${i26}`,
+          label: '27 · Decisões Penalidade',
+          value: formatIndicatorValue(i25, 'ind_25'),
+          sub: 'Decisões administrativas',
         },
         {
-          label: '23 · Área Degradada (ha)',
+          label: '24 · Área Degradada (ha)',
           value: formatIndicatorValue(i22, 'ind_22'),
-          sub: `Recup. (24): ${formatIndicatorValue(i23, 'ind_23')} ha`,
+          sub: `Recup. (25): ${formatIndicatorValue(i23, 'ind_23')} ha`,
         },
       ]);
 
@@ -1480,7 +1586,6 @@ export async function exportAnalyticsToPdf(params: {
         ind23: i23,
         ind24: i24,
         ind25: i25,
-        ind26: i26,
       });
 
       if (y + 72 > pageHeight - 15) {
@@ -1507,7 +1612,7 @@ export async function exportAnalyticsToPdf(params: {
         (v) => formatIndicatorValue(v, 'ind_14'),
       );
       drawHorizontalBarsCard(doc, marginX + halfW + 4, y, halfW, chartH, {
-        title: 'Comparativo SETEC — AIAs Lavrados (15)',
+        title: 'Comparativo SETEC — AIAs Lavrados (16)',
         subtitle: periodLabel,
         items: setecItems,
       });
@@ -1519,7 +1624,7 @@ export async function exportAnalyticsToPdf(params: {
           y = 14;
         }
         renderSectionRowsTable(rows.filter((r) => r.section === 'SETEC'), y, {
-          label: 'Taxa de Acordo em Audiências (20 ÷ 19)',
+          label: 'Taxa de Acordo em Audiências (21 ÷ 20)',
           total: pct(i19, i18),
           byUnit: (uId) => pct(getUnitVal('ind_19', uId), getUnitVal('ind_18', uId)),
         });
@@ -1702,7 +1807,7 @@ export async function exportAnalyticsToPdf(params: {
       {
         label: 'AIAs / Policial',
         value: ratio(aiaTotal, efTotal),
-        sub: 'Ind. 15 ÷ Efetivo (33)',
+        sub: 'Ind. 16 ÷ Efetivo (33)',
       },
     ]);
 
@@ -1833,7 +1938,7 @@ export async function exportAnalyticsToPdf(params: {
         'Ocorr./PM',
         'Prog. (03)',
         'Prog./PM',
-        'AIAs (15)',
+        'AIAs (16)',
         'AIAs/PM',
       ],
     ];
@@ -1918,19 +2023,24 @@ export async function exportAnalyticsToPdf(params: {
         sub: `BO's (07): ${formatIndicatorValue(getTotal('ind_33'), 'ind_33')}`,
       },
       {
-        label: '15 · AIAs Lavrados',
+        label: '16 · AIAs Lavrados',
         value: formatIndicatorValue(getTotal('ind_14'), 'ind_14'),
-        sub: `Audiências (19): ${formatIndicatorValue(getTotal('ind_18'), 'ind_18')}`,
+        sub: `Audiências (20): ${formatIndicatorValue(getTotal('ind_18'), 'ind_18')}`,
       },
       {
-        label: '08+09 · Fauna Atendida',
-        value: (getTotal('ind_07') + getTotal('ind_08')).toLocaleString('pt-BR'),
-        sub: `Solturas (10): ${formatIndicatorValue(getTotal('ind_09'), 'ind_09')}`,
+        label: 'Entradas Fauna (08–10, 14)',
+        value: computeFaunaIntakeStats({
+          ind07: getTotal('ind_07'),
+          ind08: getTotal('ind_08'),
+          ind34: getTotal('ind_34'),
+          ind12: getTotal('ind_12'),
+        }).totalEntradas.toLocaleString('pt-BR'),
+        sub: `Solturas (11): ${formatIndicatorValue(getTotal('ind_09'), 'ind_09')}`,
       },
       {
-        label: '23 · Área Degradada (ha)',
+        label: '24 · Área Degradada (ha)',
         value: formatIndicatorValue(getTotal('ind_22'), 'ind_22'),
-        sub: `Recup. (24): ${formatIndicatorValue(getTotal('ind_23'), 'ind_23')} ha`,
+        sub: `Recup. (25): ${formatIndicatorValue(getTotal('ind_23'), 'ind_23')} ha`,
       },
       {
         label: '33 · Efetivo Total (P1)',

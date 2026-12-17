@@ -13,6 +13,7 @@ import {
   INDICATORS,
   MONTHS_PT,
   SECTIONS,
+  computeFaunaIntakeStats,
   formatIndicatorValue,
   getAllowedOperationalUnits,
   getDefaultSystemYear,
@@ -139,6 +140,13 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
 
   const getRowTotal = (key: IndicatorKey): number =>
     aggregatedRows.find((r) => r.key === key)?.total ?? 0;
+
+  const overviewFaunaIntake = computeFaunaIntakeStats({
+    ind07: getRowTotal('ind_07'),
+    ind08: getRowTotal('ind_08'),
+    ind34: getRowTotal('ind_34'),
+    ind12: getRowTotal('ind_12'),
+  });
 
   const scopeLabel = useMemo(() => {
     if (viewMode === 'individual' && activeUnits[0]) {
@@ -745,32 +753,32 @@ export function AnalyticsDashboardView({ profile, reports }: AnalyticsDashboardV
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs text-slate-500">15 · AIAs Lavrados</div>
+          <div className="text-xs text-slate-500">16 · AIAs Lavrados</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
             {formatIndicatorValue(getRowTotal('ind_14'), 'ind_14')}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            Audiências (19): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_18'), 'ind_18')}</span>
+            Audiências (20): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_18'), 'ind_18')}</span>
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs text-slate-500">08+09 · Fauna Atendida</div>
+          <div className="text-xs text-slate-500">Entradas de Fauna (08–10, 14)</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
-            {(getRowTotal('ind_07') + getRowTotal('ind_08')).toLocaleString('pt-BR')}
+            {overviewFaunaIntake.totalEntradas.toLocaleString('pt-BR')}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            Solturas (10): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_09'), 'ind_09')}</span>
+            Solturas (11): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_09'), 'ind_09')}</span>
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs text-slate-500">23 · Área Degradada (ha)</div>
+          <div className="text-xs text-slate-500">24 · Área Degradada (ha)</div>
           <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-slate-900">
             {formatIndicatorValue(getRowTotal('ind_22'), 'ind_22')}
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            Recuperada (24): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_23'), 'ind_23')} ha</span>
+            Recuperada (25): <span className="font-mono">{formatIndicatorValue(getRowTotal('ind_23'), 'ind_23')} ha</span>
           </div>
         </div>
 

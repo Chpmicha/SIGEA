@@ -106,6 +106,21 @@ export async function ensureMasterAdminProfile(user: User): Promise<UserProfile 
 
   const existing = await fetchUserProfile(user.uid);
   if (existing) {
+    if (existing.rank === 'Oficial Adm') {
+      try {
+        await updateDoc(doc(db, 'users', user.uid), {
+          rank: 'Adm Master',
+          updatedAt: serverTimestamp(),
+        });
+        return {
+          ...existing,
+          rank: 'Adm Master',
+          updatedAt: new Date(),
+        };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+      }
+    }
     return existing;
   }
 
@@ -113,7 +128,7 @@ export async function ensureMasterAdminProfile(user: User): Promise<UserProfile 
   const payload = {
     uid: user.uid,
     fullName: clampString(user.displayName || 'Administrador Master 2º BPMA', 120),
-    rank: 'Oficial Adm',
+    rank: 'Adm Master',
     email: clampString(user.email, 160),
     requestedUnitId: 'chapeco_matriz' as RequestedUnitId,
     operationalUnitId: 'chapeco' as OperationalUnitId,
@@ -398,17 +413,27 @@ export async function saveMonthlyReport(params: {
 
       if (snap.exists()) {
         const currentData = snap.data() as MonthlyReport;
-        const hadInd33 = Object.prototype.hasOwnProperty.call(currentData.indicators ?? {}, 'ind_33');
+        const rawCurrent = (currentData.indicators ?? {}) as Record<string, unknown>;
+        const hadInd33 = Object.prototype.hasOwnProperty.call(rawCurrent, 'ind_33');
+        const hadInd34 = Object.prototype.hasOwnProperty.call(rawCurrent, 'ind_34');
+        const hadInd26 = Object.prototype.hasOwnProperty.call(rawCurrent, 'ind_26');
         const mergedIndicators = sanitizeIndicators(currentData.indicators);
         for (const ind of INDICATORS) {
           if (allowedSectionSet.has(ind.section)) {
             mergedIndicators[ind.key] = cleanInputIndicators[ind.key];
           }
         }
-        const payloadIndicators: Partial<IndicatorMap> =
-          !hadInd33 && !allowedSectionSet.has('P3')
-            ? (({ ind_33: _omit, ...rest }) => rest)(mergedIndicators)
-            : mergedIndicators;
+        const payloadIndicators: Record<string, number> = { ...mergedIndicators };
+        if (!hadInd33 && !allowedSectionSet.has('P3')) {
+          delete payloadIndicators.ind_33;
+        }
+        if (!hadInd34 && !allowedSectionSet.has('FAUNA')) {
+          delete payloadIndicators.ind_34;
+        }
+        if (hadInd26 && !allowedSectionSet.has('SETEC')) {
+          const legacyVal = Number(rawCurrent.ind_26 ?? 0);
+          payloadIndicators.ind_26 = Number.isFinite(legacyVal) && legacyVal >= 0 ? Math.round(legacyVal) : 0;
+        }
 
         tx.update(docRef, {
           status,

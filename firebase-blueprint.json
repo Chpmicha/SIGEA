@@ -221,7 +221,8 @@
             "ind_30": { "type": "number" },
             "ind_31": { "type": "number" },
             "ind_32": { "type": "number" },
-            "ind_33": { "type": "number" }
+            "ind_33": { "type": "number" },
+            "ind_34": { "type": "number" }
           }
         },
         "updatedByUid": {

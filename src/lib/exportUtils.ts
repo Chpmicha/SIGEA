@@ -24,10 +24,10 @@ export function computeAggregatedIndicators(
   const unitIds = new Set(units.map((u) => u.id));
   const scopedReports = reports.filter((r) => unitIds.has(r.unitId));
 
-  // For snapshot indicators (e.g. 02 - P3 Pendentes and 32 - P1 Efetivo Total),
+  // For snapshot indicators (e.g. 02 Pendentes, 18 Termos em Andamento, 26 Área em Recup., 33 Efetivo),
   // find the latest competence per unit where that indicator's section has been filled.
-  // Checking the section allows ind_02 === 0 (zero pending occurrences) to count as valid
-  // when P3 actually filled the month, while ignoring partial months saved only by other sections.
+  // Checking the section allows 0 to count as valid when that section actually filled the month,
+  // while ignoring partial months saved only by other sections.
   const latestReportByUnit = new Map<OperationalUnitId, MonthlyReport>();
   for (const r of scopedReports) {
     const current = latestReportByUnit.get(r.unitId);

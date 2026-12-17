@@ -123,6 +123,7 @@ service cloud.firestore {
 
     function isValidFaunaIndicators(m) {
       return isNonNegNumber(m.ind_07) && isNonNegNumber(m.ind_08) &&
+             (!m.keys().hasAny(['ind_34']) || isNonNegNumber(m.ind_34)) &&
              isNonNegNumber(m.ind_09) && isNonNegNumber(m.ind_10) &&
              isNonNegNumber(m.ind_11);
     }
@@ -138,7 +139,7 @@ service cloud.firestore {
       return isNonNegNumber(m.ind_20) && isNonNegNumber(m.ind_21) &&
              isNonNegNumber(m.ind_22) && isNonNegNumber(m.ind_23) &&
              isNonNegNumber(m.ind_24) && isNonNegNumber(m.ind_25) &&
-             isNonNegNumber(m.ind_26);
+             (!m.keys().hasAny(['ind_26']) || isNonNegNumber(m.ind_26));
     }
 
     function isValidGeaAndP1Indicators(m) {
@@ -149,14 +150,14 @@ service cloud.firestore {
 
     function isValidIndicatorsMap(m) {
       return m is map &&
-        m.size() >= 32 &&
-        m.size() <= 33 &&
+        m.size() >= 31 &&
+        m.size() <= 34 &&
         m.keys().hasAll([
           'ind_01', 'ind_02', 'ind_03', 'ind_04', 'ind_05', 'ind_06',
           'ind_07', 'ind_08', 'ind_09', 'ind_10', 'ind_11', 'ind_12',
           'ind_13', 'ind_14', 'ind_15', 'ind_16', 'ind_17', 'ind_18',
           'ind_19', 'ind_20', 'ind_21', 'ind_22', 'ind_23', 'ind_24',
-          'ind_25', 'ind_26', 'ind_27', 'ind_28', 'ind_29', 'ind_30',
+          'ind_25', 'ind_27', 'ind_28', 'ind_29', 'ind_30',
           'ind_31', 'ind_32'
         ]) &&
         m.keys().hasOnly([
@@ -165,7 +166,7 @@ service cloud.firestore {
           'ind_13', 'ind_14', 'ind_15', 'ind_16', 'ind_17', 'ind_18',
           'ind_19', 'ind_20', 'ind_21', 'ind_22', 'ind_23', 'ind_24',
           'ind_25', 'ind_26', 'ind_27', 'ind_28', 'ind_29', 'ind_30',
-          'ind_31', 'ind_32', 'ind_33'
+          'ind_31', 'ind_32', 'ind_33', 'ind_34'
         ]) &&
         isValidP3Indicators(m) &&
         isValidFaunaIndicators(m) &&
@@ -190,8 +191,9 @@ service cloud.firestore {
     }
 
     function faunaZero(m) {
-      return m.ind_07 == 0 && m.ind_08 == 0 && m.ind_09 == 0 &&
-             m.ind_10 == 0 && m.ind_11 == 0;
+      return m.ind_07 == 0 && m.ind_08 == 0 &&
+             (!m.keys().hasAny(['ind_34']) || m.ind_34 == 0) &&
+             m.ind_09 == 0 && m.ind_10 == 0 && m.ind_11 == 0;
     }
 
     function setecZero(m) {
@@ -199,7 +201,8 @@ service cloud.firestore {
              m.ind_15 == 0 && m.ind_16 == 0 && m.ind_17 == 0 &&
              m.ind_18 == 0 && m.ind_19 == 0 && m.ind_20 == 0 &&
              m.ind_21 == 0 && m.ind_22 == 0 && m.ind_23 == 0 &&
-             m.ind_24 == 0 && m.ind_25 == 0 && m.ind_26 == 0;
+             m.ind_24 == 0 && m.ind_25 == 0 &&
+             (!m.keys().hasAny(['ind_26']) || m.ind_26 == 0);
     }
 
     function geaZero(m) {
@@ -221,7 +224,7 @@ service cloud.firestore {
 
     function canUpdateWithChanged(secs, changed) {
       return ('P3' in secs || !changed.hasAny(['ind_01', 'ind_02', 'ind_03', 'ind_04', 'ind_05', 'ind_06', 'ind_33'])) &&
-             ('FAUNA' in secs || !changed.hasAny(['ind_07', 'ind_08', 'ind_09', 'ind_10', 'ind_11'])) &&
+             ('FAUNA' in secs || !changed.hasAny(['ind_07', 'ind_08', 'ind_34', 'ind_09', 'ind_10', 'ind_11'])) &&
              ('SETEC' in secs || !changed.hasAny([
                'ind_12', 'ind_13', 'ind_14', 'ind_15', 'ind_16',
                'ind_17', 'ind_18', 'ind_19', 'ind_20', 'ind_21',

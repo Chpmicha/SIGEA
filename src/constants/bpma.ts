@@ -262,8 +262,8 @@ export const MONTHS_PT = [
 
 export const SECTIONS: { id: IndicatorSection; label: string; range: string }[] = [
   { id: 'P3', label: 'P3 — Operações e Policiamento', range: '01 a 07' },
-  { id: 'FAUNA', label: 'FAUNA — Atendimento e Destinação', range: '08 a 12' },
-  { id: 'SETEC', label: 'SETEC — Processos e Área Ambiental', range: '13 a 27' },
+  { id: 'FAUNA', label: 'FAUNA — Atendimento e Destinação', range: '08 a 13' },
+  { id: 'SETEC', label: 'SETEC — Processos e Área Ambiental', range: '14 a 27' },
   { id: 'GEA', label: 'GEA — Educação Ambiental', range: '28 a 32' },
   { id: 'P1', label: 'P1 — Recursos Humanos', range: '33' },
 ];
@@ -278,26 +278,26 @@ export const INDICATORS: IndicatorDefinition[] = [
   { code: '07', key: 'ind_33', section: 'P3', label: 'BO - BOLETINS DE OCORRÊNCIAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
 
   { code: '08', key: 'ind_07', section: 'FAUNA', label: 'ANIMAIS RECEBIDOS (ENTREGA VOLUNTÁRIA)', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '09', key: 'ind_08', section: 'FAUNA', label: 'ANIMAIS RESGATADOS (PELA GUARNIÇÃO OU ENTREGUES NOS QUARTEIS)', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '10', key: 'ind_09', section: 'FAUNA', label: 'ANIMAIS SOLTOS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '11', key: 'ind_10', section: 'FAUNA', label: 'ANIMAIS ENCAMINHADOS AO HOSPITAL VETERINÁRIO', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '12', key: 'ind_11', section: 'FAUNA', label: 'ANIMAIS ENCAMINHADOS AO CETAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '09', key: 'ind_08', section: 'FAUNA', label: 'ANIMAIS RESGATADOS PELA GUARNIÇÃO', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '10', key: 'ind_34', section: 'FAUNA', label: 'ANIMAIS RESGATADOS PELA COMUNIDADE (ENTREGUES NO QUARTEL)', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '11', key: 'ind_09', section: 'FAUNA', label: 'ANIMAIS SOLTOS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '12', key: 'ind_10', section: 'FAUNA', label: 'ANIMAIS ENCAMINHADOS AO HOSPITAL VETERINÁRIO', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '13', key: 'ind_11', section: 'FAUNA', label: 'ANIMAIS ENCAMINHADOS AO CETAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
 
-  { code: '13', key: 'ind_12', section: 'SETEC', label: 'ANIMAIS APREENDIDOS EM PROCESSOS ADMINISTRATIVOS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '14', key: 'ind_13', section: 'SETEC', label: 'ANIMAIS DEIXADOS COM FIEL DEPOSITÁRIO', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '15', key: 'ind_14', section: 'SETEC', label: 'AIAS LAVRADOS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '16', key: 'ind_15', section: 'SETEC', label: 'TERMOS DE COMPROMISSO FIRMADOS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '17', key: 'ind_16', section: 'SETEC', label: 'TERMOS DE COMPROMISSO EM ANDAMENTO', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '18', key: 'ind_17', section: 'SETEC', label: 'TERMOS DE COMPROMISSO FINALIZADOS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '19', key: 'ind_18', section: 'SETEC', label: 'AUDIÊNCIAS DE CONCILIAÇÃO REALIZADAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '20', key: 'ind_19', section: 'SETEC', label: 'AUDIÊNCIAS DE CONCILIAÇÃO COM ACORDO', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '21', key: 'ind_20', section: 'SETEC', label: 'AUDIÊNCIAS DE CONCILIAÇÃO SEM ACORDO', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '22', key: 'ind_21', section: 'SETEC', label: 'AUDIÊNCIAS DE CONCILIAÇÃO DESIGNADAS E NÃO REALIZADAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '23', key: 'ind_22', section: 'SETEC', label: 'ÁREA DEGRADADA EM HECTARE', unitLabel: 'ha', isDecimal: true, aggregation: 'sum' },
-  { code: '24', key: 'ind_23', section: 'SETEC', label: 'ÁREA RECUPERADA EM HECTARE', unitLabel: 'ha', isDecimal: true, aggregation: 'sum' },
-  { code: '25', key: 'ind_24', section: 'SETEC', label: 'ÁREA EM PROCESSO DE RECUPERAÇÃO EM HECTARE', unitLabel: 'ha', isDecimal: true, aggregation: 'sum' },
-  { code: '26', key: 'ind_25', section: 'SETEC', label: 'NÚMERO DE DECISÕES ADMINISTRATIVAS DE PENALIDADE REALIZADAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
-  { code: '27', key: 'ind_26', section: 'SETEC', label: 'NÚMERO DE DECISÕES INTERLOCUTÓRIAS REALIZADAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '14', key: 'ind_12', section: 'SETEC', label: 'ANIMAIS APREENDIDOS EM PROCESSOS ADMINISTRATIVOS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '15', key: 'ind_13', section: 'SETEC', label: 'ANIMAIS DEIXADOS COM FIEL DEPOSITÁRIO', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '16', key: 'ind_14', section: 'SETEC', label: 'AIAS LAVRADOS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '17', key: 'ind_15', section: 'SETEC', label: 'TERMOS DE COMPROMISSO FIRMADOS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '18', key: 'ind_16', section: 'SETEC', label: 'TERMOS DE COMPROMISSO EM ANDAMENTO', unitLabel: 'un', isDecimal: false, aggregation: 'snapshot' },
+  { code: '19', key: 'ind_17', section: 'SETEC', label: 'TERMOS DE COMPROMISSO FINALIZADOS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '20', key: 'ind_18', section: 'SETEC', label: 'AUDIÊNCIAS DE CONCILIAÇÃO REALIZADAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '21', key: 'ind_19', section: 'SETEC', label: 'AUDIÊNCIAS DE CONCILIAÇÃO COM ACORDO', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '22', key: 'ind_20', section: 'SETEC', label: 'AUDIÊNCIAS DE CONCILIAÇÃO SEM ACORDO', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '23', key: 'ind_21', section: 'SETEC', label: 'AUDIÊNCIAS DE CONCILIAÇÃO DESIGNADAS E NÃO REALIZADAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
+  { code: '24', key: 'ind_22', section: 'SETEC', label: 'ÁREA DEGRADADA EM HECTARE', unitLabel: 'ha', isDecimal: true, aggregation: 'sum' },
+  { code: '25', key: 'ind_23', section: 'SETEC', label: 'ÁREA RECUPERADA EM HECTARE', unitLabel: 'ha', isDecimal: true, aggregation: 'sum' },
+  { code: '26', key: 'ind_24', section: 'SETEC', label: 'ÁREA EM PROCESSO DE RECUPERAÇÃO EM HECTARE', unitLabel: 'ha', isDecimal: true, aggregation: 'snapshot' },
+  { code: '27', key: 'ind_25', section: 'SETEC', label: 'NÚMERO DE DECISÕES ADMINISTRATIVAS DE PENALIDADE REALIZADAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
 
   { code: '28', key: 'ind_27', section: 'GEA', label: 'NÚMERO DE PALESTRAS REALIZADAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
   { code: '29', key: 'ind_28', section: 'GEA', label: 'NÚMERO DE PESSOAS ATENDIDAS', unitLabel: 'un', isDecimal: false, aggregation: 'sum' },
@@ -453,5 +453,35 @@ export function computeP3SphereStats(vals: {
     programacoesOperacionais,
     preventivaTotal,
     totalGeral,
+  };
+}
+
+export interface FaunaIntakeStats {
+  entregaVoluntaria: number;   // 08 (ind_07)
+  resgatadosGuarnicao: number; // 09 (ind_08)
+  resgatadosComunidade: number;// 10 (ind_34)
+  apreendidosAdm: number;      // 14 (ind_12 - antigo 13)
+  totalEntradas: number;
+}
+
+export function computeFaunaIntakeStats(vals: {
+  ind07: number;
+  ind08: number;
+  ind34: number;
+  ind12: number;
+}): FaunaIntakeStats {
+  const entregaVoluntaria = Math.max(0, vals.ind07);
+  const resgatadosGuarnicao = Math.max(0, vals.ind08);
+  const resgatadosComunidade = Math.max(0, vals.ind34);
+  const apreendidosAdm = Math.max(0, vals.ind12);
+  const totalEntradas =
+    entregaVoluntaria + resgatadosGuarnicao + resgatadosComunidade + apreendidosAdm;
+
+  return {
+    entregaVoluntaria,
+    resgatadosGuarnicao,
+    resgatadosComunidade,
+    apreendidosAdm,
+    totalEntradas,
   };
 }
