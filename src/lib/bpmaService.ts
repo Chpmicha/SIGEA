@@ -405,44 +405,50 @@ export async function saveMonthlyReport(params: {
   const allowedSectionSet = new Set(getEffectiveAllowedSections(actor.role, actor.allowedSections));
 
   let wasUpdate = Boolean(existingReport);
+  let snapshotReport: MonthlyReport | null = existingReport ?? null;
+  const changedIndicatorKeys: string[] = [];
 
   try {
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(docRef);
       wasUpdate = snap.exists();
+      changedIndicatorKeys.length = 0;
 
       if (snap.exists()) {
         const currentData = snap.data() as MonthlyReport;
+        snapshotReport = currentData;
         const rawCurrent = (currentData.indicators ?? {}) as Record<string, unknown>;
-        // Preserve non-authorized sections verbatim so Firestore diff() never flags
-        // untouched sections (or legacy/high-precision values) as modified.
-        const payloadIndicators: Record<string, unknown> = { ...rawCurrent };
-        for (const ind of INDICATORS) {
-          if (allowedSectionSet.has(ind.section)) {
-            payloadIndicators[ind.key] = cleanInputIndicators[ind.key];
-          } else {
-            const existingVal = payloadIndicators[ind.key];
-            const isOptionalKey = ind.key === 'ind_33' || ind.key === 'ind_34';
-            const hasKey = Object.prototype.hasOwnProperty.call(rawCurrent, ind.key);
-            if (
-              (hasKey || !isOptionalKey) &&
-              (typeof existingVal !== 'number' || !Number.isFinite(existingVal) || existingVal < 0)
-            ) {
-              const coerced = Number(existingVal ?? 0);
-              payloadIndicators[ind.key] = Number.isFinite(coerced) && coerced >= 0 ? coerced : 0;
+
+        const updatePayload: Record<string, unknown> = {
+          status,
+          notes: cleanNotes,
+          updatedByUid: actor.uid,
+          updatedByName: actorDisplay,
+          updatedAt: serverTimestamp(),
+        };
+
+        if (actor.role === 'master_admin') {
+          // Master Admin writes the full clean 33-indicator map so any legacy,
+          // missing, or malformed keys in older records are normalized on save.
+          updatePayload.indicators = cleanInputIndicators;
+        } else {
+          // Use Firestore dot-notation for P3 operators so ONLY modified indicators
+          // belonging to their authorized sections are sent. Untouched sections are
+          // never re-serialized or flagged by diff() in security rules.
+          for (const ind of INDICATORS) {
+            if (!allowedSectionSet.has(ind.section)) continue;
+            const nextVal = cleanInputIndicators[ind.key];
+            const prevVal = rawCurrent[ind.key];
+            if (typeof prevVal !== 'number' || prevVal !== nextVal) {
+              updatePayload[`indicators.${ind.key}`] = nextVal;
+              changedIndicatorKeys.push(ind.key);
             }
           }
         }
 
-        tx.update(docRef, {
-          status,
-          notes: cleanNotes,
-          indicators: payloadIndicators,
-          updatedByUid: actor.uid,
-          updatedByName: actorDisplay,
-          updatedAt: serverTimestamp(),
-        });
+        tx.update(docRef, updatePayload);
       } else {
+        snapshotReport = null;
         const initialIndicators = createEmptyIndicatorMap();
         for (const ind of INDICATORS) {
           if (allowedSectionSet.has(ind.section)) {
@@ -467,7 +473,65 @@ export async function saveMonthlyReport(params: {
       }
     });
   } catch (error) {
-    handleFirestoreError(error, wasUpdate ? OperationType.UPDATE : OperationType.CREATE, path);
+    const rawMsg = error instanceof Error ? error.message : String(error);
+    const isPermDenied =
+      (error as { code?: string })?.code === 'permission-denied' ||
+      rawMsg.toLowerCase().includes('missing or insufficient permissions');
+
+    let diagnostic = '';
+    if (isPermDenied && wasUpdate && snapshotReport) {
+      const reasons: string[] = [];
+      if (actor.status !== 'approved') {
+        reasons.push('usuário ainda não homologado');
+      }
+      if (actor.role === 'p3' && actor.operationalUnitId !== unitId) {
+        reasons.push(`unidade do usuário (${actor.operationalUnitId}) difere de ${unitId}`);
+      }
+      if (actor.role === 'p3' && Array.isArray(actor.allowedSections) && actor.allowedSections.length === 0) {
+        reasons.push('lista de seções permitidas está vazia no perfil');
+      }
+      if (snapshotReport.companyId !== unitInfo.companyId) {
+        reasons.push(`companyId salvo (${snapshotReport.companyId}) difere de ${unitInfo.companyId}`);
+      }
+
+      const rawInd = (snapshotReport.indicators ?? {}) as Record<string, unknown>;
+      const allowedKeys = new Set<string>([...INDICATORS.map((i) => i.key), 'ind_26']);
+      const requiredKeys = INDICATORS.map((i) => i.key).filter(
+        (k) => k !== 'ind_33' && k !== 'ind_34',
+      );
+      const missingKeys = requiredKeys.filter(
+        (k) => !Object.prototype.hasOwnProperty.call(rawInd, k),
+      );
+      const extraKeys = Object.keys(rawInd).filter((k) => !allowedKeys.has(k));
+      const invalidKeys = Object.entries(rawInd)
+        .filter(([, v]) => typeof v !== 'number' || !Number.isFinite(v) || v < 0)
+        .map(([k]) => k);
+
+      if (missingKeys.length > 0) {
+        reasons.push(`campos ausentes no registro existente: ${missingKeys.join(', ')}`);
+      }
+      if (extraKeys.length > 0) {
+        reasons.push(`campos extras/legados no registro existente: ${extraKeys.join(', ')}`);
+      }
+      if (invalidKeys.length > 0) {
+        reasons.push(`valores inválidos no registro existente: ${invalidKeys.join(', ')}`);
+      }
+
+      if (reasons.length > 0) {
+        diagnostic = `Diagnóstico: ${reasons.join('; ')}. Solicite ao Administrador Master abrir ${unitInfo.name} (${String(month).padStart(2, '0')}/${year}) e clicar em "Consolidar e Enviar Mês" para normalizar o registro.`;
+      } else {
+        diagnostic = `Sem permissão para atualizar ${path} (seções alteradas: ${changedIndicatorKeys.join(', ') || 'nenhuma'}). Verifique se o site publicado está na versão mais recente e se o usuário está homologado em ${unitInfo.name} (${Array.from(allowedSectionSet).join(', ')}).`;
+      }
+    }
+
+    try {
+      handleFirestoreError(error, wasUpdate ? OperationType.UPDATE : OperationType.CREATE, path);
+    } catch (structuredErr) {
+      if (diagnostic) {
+        throw new Error(diagnostic);
+      }
+      throw structuredErr;
+    }
   }
 
   try {
